@@ -109,3 +109,9 @@ part 2, only for a block that clears part 1, is the 2026 holdout.
 | WR-R2 | WR-07 + WR-11 | WR | 2019, 2020, 2021, 2022, 2023, 2024, 2025 | WR 6/7 | WR +0.38 | WR -0.013 | fail |
 | K-R2 | K-05 + K-06 | K | 2019, 2020, 2021, 2022, 2023, 2024, 2025 | K 4/7 | K +0.75 | K -0.005 | fail |
 | DEF-R2 | DEF-10 + DEF-11 | DEF | 2019, 2020, 2021, 2022, 2023, 2024, 2025 | DEF 5/7 | DEF +0.25 | DEF -0.021 | fail |
+
+## Other results (not a roadmap idea, a round-2 block or a shown holdout)
+
+| ID | folds scored | better on both | mean Δ pairwise | mean Δ MAE | verdict |
+|---|---|---|---|---|---|
+| WR-14 | 2019, 2020, 2021, 2022, 2023, 2024, 2025 | WR 3/7; TE 3/7 | WR +0.03; TE +0.23 | WR +0.001; TE +0.003 | fail |
