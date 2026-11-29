@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     # OddsPapi (gridiron.oddspapi): historical player props. GitHub secret
     # GRIDIRON_ODDSPAPI_KEY; read only by scripts/ingest/backfill_oddspapi_props.py.
     oddspapi_key: str | None = None
+    # ntfy.sh topic for the alert push (gridiron.alerts). Actions secret
+    # GRIDIRON_NTFY_TOPIC; anyone who knows the topic can read the pushes, so
+    # it is treated as a secret and never printed.
+    ntfy_topic: str | None = None
 
 
 @lru_cache(maxsize=1)
