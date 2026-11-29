@@ -62,8 +62,8 @@ from gridiron.lineup import Player, eligible
 # ranking (the floor `feed_absence` uses).
 from gridiron.models.advanced import FEED_MIN_PER_POSITION
 from gridiron.openings import (KIND_QUESTIONABLE, RISK_POSITIONS, SLEEPER_QUESTIONABLE,
-                               RoleRisk, find_vacancies, lines_by_player, opening_reasons,
-                               role_risks, volume_reason)
+                               RoleRisk, find_vacancies, handcuffs, lines_by_player,
+                               opening_reasons, role_risks, volume_reason, workload_collapses)
 from gridiron.usage import score_frame
 
 #: A "starter last season" by league points per game, within position.
@@ -618,6 +618,13 @@ class FreeAgentWatch:
     #: (carried through builds whose pull is stale): "newly" Questionable means
     #: the tag changed between pulls, never that the week did.
     risk_tag_since: Mapping[str, datetime | None] = field(default_factory=dict)
+    #: The standing handcuff map (`gridiron.openings.handcuffs`): every RB
+    #: starter and the back next in line, with where that back is ("pool",
+    #: "yours", "other", "unknown"). Pool backs first. Records, not a move.
+    handcuffs: tuple[dict, ...] = field(default=())
+    #: Starters whose snap share fell by half or more in the latest game
+    #: (`gridiron.openings.workload_collapses`), with who took the work.
+    collapses: tuple[dict, ...] = field(default=())
 
     @property
     def notable_total(self) -> int:
@@ -652,7 +659,8 @@ class FreeAgentWatch:
                 "risk": [r.record() for r in self.risk], "risk_total": len(self.risk),
                 "risk_known": self.risk_known, "risk_tags_fresh": self.risk_tags_fresh,
                 "risk_tag_since": {k: _iso(v) for k, v in sorted(self.risk_tag_since.items())},
-                "risk_since": {k: _iso(v) for k, v in sorted(self.risk_since.items())}}
+                "risk_since": {k: _iso(v) for k, v in sorted(self.risk_since.items())},
+                "handcuffs": list(self.handcuffs), "collapses": list(self.collapses)}
 
 
 def build_watch(pool: Sequence[Player], *, sleeper_players: Mapping[str, Mapping[str, object]],
@@ -924,10 +932,56 @@ def build_watch(pool: Sequence[Player], *, sleeper_players: Mapping[str, Mapping
                                  since is not None and timedelta(0) <= now - since <= window_s))
     risk_rows.sort(key=lambda r: (0 if r.alert else 1, {"pool": 0, "yours": 1}.get(r.holder, 2),
                                   -(r.risk.backup.snap_pct if r.risk.backup else 0.0)))
+
+    # -- the standing handcuff map and workload collapses (records only; the
+    # alert job decides what is new from what it has already posted)
+    def where(bid: str) -> tuple[str, str]:
+        bp = in_pool.get(bid)
+        if bp is not None:
+            clock = pool_clock(bid, now, drops.get(bid), kickoffs=kickoffs_of(bp),
+                               slate_ends=slate_ends, game_time_unknown=time_unknown_of(bp),
+                               open_weeks=open_weeks)
+            return "pool", clock.text
+        if bid in mine or (my_roster_id is not None and held.get(bid) == my_roster_id):
+            return "yours", "on your roster"
+        if bid in held:
+            return "other", f"held by roster #{held[bid]}: not available"
+        return "unknown", "not in the league's pool or on a roster in this snapshot"
+
+    def back(b):
+        if b is None:
+            return None
+        holder, waiver = where(b.sleeper_id)
+        return {"id": b.sleeper_id, "gsis_id": b.gsis_id, "name": b.name,
+                "snap_pct": b.snap_pct, "holder": holder, "waiver": waiver}
+
+    cuff_rows: list[dict] = []
+    collapse_rows: list[dict] = []
+    if lines and through_week is not None:
+        wk = int(report_week) if report_week is not None else int(through_week) + 1
+        for h in handcuffs(sleeper_players, lines, injury_rows, week=wk,
+                           through_week=through_week, gsis_of=gsis_of or (lambda sid: None)):
+            cuff_rows.append({"team": h.team, "starter": back(h.starter),
+                              "starter_opps": round(h.starter_opps, 1),
+                              "backup": back(h.backup), "runner_up": back(h.runner_up),
+                              "committee": h.committee, "unknown_snaps": list(h.unknown_snaps)})
+        for c in workload_collapses(sleeper_players, lines, injury_rows, week=wk,
+                                    through_week=through_week,
+                                    gsis_of=gsis_of or (lambda sid: None)):
+            collapse_rows.append({"key": c.key, "week": c.week, "team": c.team,
+                                  "starter": back(c.starter),
+                                  "last_snap_pct": c.last_snap_pct,
+                                  "backup": back(c.backup), "runner_up": back(c.runner_up),
+                                  "committee": c.committee,
+                                  "unknown_snaps": list(c.unknown_snaps)})
+    order = {"pool": 0, "yours": 1, "other": 2, "unknown": 3}
+    cuff_rows.sort(key=lambda r: (order.get((r["backup"] or {}).get("holder"), 4),
+                                  -r["starter_opps"], r["team"]))
     return FreeAgentWatch(tuple(notable), tuple(market), tuple(notes),
                           prior_loaded=bool(prior), drops_known=not drops_note,
                           pool_since={k: v for k, v in pool_since.items()
                                       if now - v <= window_s},
                           work=tuple(rows), work_since=work_since, work_known=bool(lines),
                           risk=tuple(risk_rows), risk_since=risk_since, risk_known=risk_known,
-                          risk_tags_fresh=risk_known and tags_fresh, risk_tag_since=tag_since)
+                          risk_tags_fresh=risk_known and tags_fresh, risk_tag_since=tag_since,
+                          handcuffs=tuple(cuff_rows), collapses=tuple(collapse_rows))

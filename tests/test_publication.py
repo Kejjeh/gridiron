@@ -86,7 +86,7 @@ def test_the_deploy_is_a_separate_job_holding_the_only_pages_permissions():
     top = _section(DASH, "\npermissions:", "\nconcurrency:")
     assert top.strip() == "permissions:\n  contents: read", "workflow-level token is read-only"
     render = _section(DASH, "\n  render:", "\n  publish:")
-    publish = _section(DASH, "\n  publish:")
+    publish = _section(DASH, "\n  publish:", "\n  notify:")
     assert "permissions:" not in render, "the render job must not widen the token"
     def granted(text: str, perm: str) -> int:   # YAML lines, not comments
         return sum(1 for l in text.splitlines() if l.strip() == perm)
@@ -101,7 +101,7 @@ def test_the_deploy_is_a_separate_job_holding_the_only_pages_permissions():
 
 
 def test_the_deploy_runs_only_after_a_successful_package_under_the_opt_in():
-    publish = _section(DASH, "\n  publish:")
+    publish = _section(DASH, "\n  publish:", "\n  notify:")
     cond = _section(publish, "    if: >-", "    runs-on:")
     assert "needs.render.result == 'success'" in cond
     assert "needs.render.outputs.site == 'success'" in cond

@@ -63,3 +63,10 @@ feed omits (`feed_absence`; never 0, the reason is shown). Every record row says
 status line counts how many got the stack, and `contenders` keeps
 `baseline_v1`, `adv_v1` and `stack` for the shoot-out. A number fetched after
 the player's kickoff is never stacked (the grader's own pre-kickoff rule).
+
+## Alerts (2026-11-29)
+- `scripts/weekly/alerts.py build --fetch` (render job) -> `alerts.json`; the `notify` job
+  (`issues: write`, stdlib only) posts NEW keys to the "Gridiron alerts" issue and ntfy
+  (`GRIDIRON_NTFY_TOPIC`). The issue's comment markers are the dedupe ledger, never the cache.
+- `post --test` / dispatch `alert_test` is the delivery test; `status` is the health route.
+- Research only: an alert names a drop to check and the deadline; nothing is submitted.

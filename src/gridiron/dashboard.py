@@ -2812,6 +2812,48 @@ def _risk_html(d: Dashboard) -> str:
     return "".join(out)
 
 
+#: Handcuff rows shown on the page (pool backs first; the rest in the record).
+HANDCUFF_CAP = 12
+
+
+def _handcuff_html(d: Dashboard) -> str:
+    """The standing handcuff map (`gridiron.openings.handcuffs`): every RB
+    starter's next back, pool backs first. A stash list, never a move."""
+    w = d.watch
+    if w is None or not w.work_known:
+        return ""
+    out = ["<h3 id=\"handcuffs\">Handcuff map — the back behind each RB starter</h3>"]
+    rows = list(w.handcuffs)
+    free = [r for r in rows if (r.get("backup") or {}).get("holder") == "pool"]
+    if not rows:
+        out.append("<p class=\"small sub\">No RB has 45%+ of his team's snaps over his last "
+                   "three games.</p>")
+        return "".join(out)
+    items = []
+    for r in rows[:HANDCUFF_CAP]:
+        st, b = r.get("starter") or {}, r.get("backup")
+        nxt = (f"<b>{_e(b['name'])}</b> ({b['snap_pct']:.0f}%) — "
+               f"{_e(_HOLDER.get(b['holder'], b['holder']))}"
+               + (f": {_e(b['waiver'])}" if b["holder"] == "pool" else "")
+               if b else "nobody behind him has played recently")
+        items.append("<li>" + ("<span class=\"badge\">FREE</span> "
+                               if b and b["holder"] == "pool" else "")
+                     + f"{_e(r.get('team'))}: {_e(st.get('name'))} "
+                     + f"<span class=\"sub\">({st.get('snap_pct', 0):.0f}% of snaps)</span>"
+                     + f" → {nxt}"
+                     + (f"<br><span class=\"small warn\">{_e(r['committee'])}.</span>"
+                        if r.get("committee") else "") + "</li>")
+    out.append("<ul class=\"watch\">" + "".join(items) + "</ul>")
+    if len(rows) > HANDCUFF_CAP:
+        out.append(f"<p class=\"small sub\">{len(rows) - HANDCUFF_CAP} more starters in the "
+                   f"record.</p>")
+    out.append(f"<p class=\"small sub\">{len(free)} of {len(rows)} starters' next backs are "
+               "free in your league. A stash list, not a move: nothing is wrong with the "
+               "starter yet. The next back is the RB behind him with the most snaps over his "
+               "last three games.</p>")
+    return "".join(out)
+
+
 def _work_html(d: Dashboard) -> str:
     """Pool players named on usage alone (`gridiron.openings`)."""
     w = d.watch
@@ -2991,6 +3033,7 @@ def _radar_html(d: Dashboard) -> str:
     if b.abstained:
         out.append(f"<p class=\"bad\"><b>ABSTAINED:</b> {_e(b.abstained)}</p>")
     out.append(_risk_html(d))
+    out.append(_handcuff_html(d))
     out.append(_work_html(d))
     out.append(_watch_html(d))
 
