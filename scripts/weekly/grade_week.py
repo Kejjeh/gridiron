@@ -137,7 +137,10 @@ def direction(grade: Grade, kind: str | None = None) -> tuple[int, int]:
     rows = [c for c in grade.comparisons if c.status == "graded" and c.primary
             and (kind is None or c.kind == kind)
             and c.projected_edge is not None and c.realized_edge is not None
-            and c.projected_edge != 0]
+            and c.projected_edge != 0 and c.realized_edge != 0]
+    # a realized tie is neither side right; counting it would score every tie
+    # a hit for a negative edge (every waiver claim is one) and a miss for a
+    # positive one
     return sum(1 for c in rows if (c.projected_edge > 0) == (c.realized_edge > 0)), len(rows)
 
 
@@ -466,8 +469,8 @@ def upsert(path: Path, row: Mapping[str, object]) -> list[dict]:
 
 
 def _split_row(r: Mapping[str, object]) -> bool:
-    return all(str(r.get(c) if r.get(c) is not None else "").strip() != ""
-               for c in ("ss_direction_n", "wv_direction_n"))
+    from gridiron.grading import _split          # one rule with the board
+    return _split(r)["ss_n"] is not None
 
 
 def direction_line(rows: Sequence[Mapping[str, object]]) -> str:

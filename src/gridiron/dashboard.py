@@ -2435,7 +2435,7 @@ def _report_html(card: "ReportCard | None") -> list[str]:
                "backed. One week is noise (rule #5): nothing on this page is retuned from it.</p>"
                + (f"<p class=\"small sub\">Since #28 each lineup slot counts once a week, and a "
                   f"waiver add is graded against the starter it would have displaced, never the "
-                  f"drop. {_e(_weeks_label(t['pooled_weeks']))} were graded before that, "
+                  f"drop. {_e(_weeks_label(t['pooled_weeks']).capitalize())} were graded before that, "
                   f"pooled (every pair, waivers against the drop): {t['pooled_agree']} of "
                   f"{t['pooled_n']}, not comparable and not in the rates above.</p>"
                   if t["split_weeks"] and t["pooled_weeks"] else "")

@@ -193,7 +193,7 @@ def test_the_report_card_shows_start_sit_and_waiver_apart_and_labels_pooled_week
     assert "start/sit direction" in html and "6 of 7 calls" in html
     assert "waiver direction" in html and "0 of 2 calls" in html
     assert "displaced" in html                               # what the waiver rate measures
-    assert "week 7" in html and "pooled" in html and "8 of 24" in html
+    assert "Week 7" in html and "pooled" in html and "8 of 24" in html
 
 
 def test_a_ledger_with_only_pooled_weeks_reads_as_before():
@@ -241,3 +241,14 @@ def test_the_season_line_never_adds_pooled_weeks_to_split_ones():
     assert "start/sit 2/3" in line and "waiver vs the displaced starter 0/2" in line
     assert "2/12" in line and "before #28" in line and "4/17" not in line
     assert GW.direction_line([_row(8, 2, 12)]).startswith("projection direction 2/12")
+
+
+def test_a_realized_tie_is_never_a_direction_hit():
+    """Every waiver claim is a negative edge, so a tie counted with `> 0`
+    would always score as a hit; a tie is neither side right."""
+    arc, act = week9()
+    act["gka0"] = act["gk0"]                 # the counted K add ties the starter
+    g = grade_archive(arc, act)
+    [k] = [c for c in g.comparisons if c.kind == "waiver" and c.slot == "K" and c.primary]
+    assert k.realized_edge == 0
+    assert GW.direction(g, "waiver") == (0, 1)
