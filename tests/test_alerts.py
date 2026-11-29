@@ -29,7 +29,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-import yaml
 from test_role_risk import GSIS, SLEEPER, THROUGH, WEEK, frame, report
 
 from gridiron import alerts as al
@@ -456,16 +455,24 @@ def test_an_empty_first_run_still_marks_the_baseline(cli):
 
 # ------------------------------------------------------------ 6. workflow
 
+def _section(text: str, start: str, end: str | None = None) -> str:
+    body = text.split(start, 1)[1]
+    return start + (body.split(end, 1)[0] if end else body)
+
+
 def test_issues_write_lives_only_in_the_notify_job_which_installs_nothing():
-    wf = yaml.safe_load((ROOT / ".github/workflows/dashboard-artifact.yml").read_text(
-        encoding="utf-8"))
-    jobs = wf["jobs"]
-    assert wf["permissions"] == {"contents": "read"}
-    assert jobs["notify"]["permissions"] == {"contents": "read", "issues": "write"}
-    assert "permissions" not in jobs["render"]
-    steps = " ".join(json.dumps(s) for s in jobs["notify"]["steps"])
-    assert "pip install" not in steps and "requirements" not in steps
-    assert "secrets.GRIDIRON_NTFY_TOPIC" in json.dumps(jobs["notify"]["env"])
-    build = [s for s in jobs["render"]["steps"] if "alerts.py build" in str(s.get("run"))]
-    assert len(build) == 1 and build[0]["continue-on-error"] is True
-    assert "inputs.week == ''" in jobs["notify"]["if"], "a past-week re-render posts nothing"
+    # text, not YAML: CI installs no YAML parser (the same as test_publication)
+    wf = (ROOT / ".github/workflows/dashboard-artifact.yml").read_text(encoding="utf-8")
+    top = _section(wf, "\npermissions:", "\nconcurrency:")
+    assert top.strip() == "permissions:\n  contents: read"
+    render = _section(wf, "\n  render:", "\n  publish:")
+    notify = _section(wf, "\n  notify:")
+    assert "permissions:" not in render
+    assert "    permissions:\n      contents: read\n      issues: write\n" in notify
+    assert sum(1 for ln in wf.splitlines() if ln.strip() == "issues: write") == 1
+    assert "pip install" not in notify and "requirements" not in notify
+    assert "GRIDIRON_NTFY_TOPIC: ${{ secrets.GRIDIRON_NTFY_TOPIC }}" in notify
+    build = _section(render, "      - name: Build proactive alerts", "\n\n")
+    assert "continue-on-error: true" in build and "alerts.py build --fetch" in build
+    cond = _section(notify, "    if: >-", "    runs-on:")
+    assert "inputs.week == ''" in cond, "a past-week re-render posts nothing"
