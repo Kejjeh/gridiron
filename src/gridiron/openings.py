@@ -379,6 +379,45 @@ def _rooms_by_team(sleeper_players: Mapping[str, Mapping[str, object]],
     return by_team
 
 
+def _starter_snap(ls: Sequence[Line], team: str, through_week: int) -> float | None:
+    """His snap share if he is a watched starter for `team` now, else None:
+    played within `VACANCY_RECENT_WEEKS`, last line for this team, and
+    `RISK_SNAP_PCT`+ over his last games (unknown snaps never qualify)."""
+    if ls[-1].week <= int(through_week) - VACANCY_RECENT_WEEKS or ls[-1].team != team:
+        return None
+    snap = _snap_avg(ls)
+    return snap if snap is not None and snap >= RISK_SNAP_PCT else None
+
+
+@dataclass(frozen=True)
+class WatchedStarter:
+    team: str                   # nflverse abbreviation
+    position: str
+    back: DepthBack
+
+
+def high_snap_starters(sleeper_players: Mapping[str, Mapping[str, object]],
+                       lines: Mapping[str, Sequence[Line]], *, through_week: int | None,
+                       gsis_of: Callable[[str], str | None],
+                       plays: Callable[[str], bool | None] | None = None
+                       ) -> list[WatchedStarter]:
+    """Every watched starter this week, whatever his injury report says: the
+    subset `role_risks` fires on, and the one whose Sleeper projection every
+    build records (#29 item 2). A declared bye (`plays(team)` False) is
+    skipped; unknown is never a bye."""
+    if through_week is None or not lines:
+        return []
+    out: list[WatchedStarter] = []
+    for (team, pos), backs in sorted(_rooms_by_team(sleeper_players, lines, gsis_of).items()):
+        if plays is not None and plays(team) is False:
+            continue
+        for sid, gid, rec, ls in backs:
+            snap = _starter_snap(ls, team, int(through_week))
+            if snap is not None:
+                out.append(WatchedStarter(team, pos, DepthBack(sid, gid, _name(rec, sid), snap)))
+    return out
+
+
 def _depth(backs: Room, sid: str, team: str, injury_rows: Mapping[str, Mapping] | None, *,
            week: int, through_week: int,
            snap_of: Callable[[Sequence[Line]], float | None] | None = None,
@@ -437,16 +476,13 @@ def role_risks(sleeper_players: Mapping[str, Mapping[str, object]],
     teams has no snaps for this one. Every join is by id (rule #3)."""
     if through_week is None or not lines or injury_rows is None:
         return []
-    by_team = _rooms_by_team(sleeper_players, lines, gsis_of)
     out: list[RoleRisk] = []
-    for (team, pos), backs in sorted(by_team.items()):
+    for (team, pos), backs in sorted(_rooms_by_team(sleeper_players, lines, gsis_of).items()):
         if plays is not None and plays(team) is False:
             continue                        # a declared bye: no game, no role to lose
         for sid, gid, rec, ls in backs:
-            if ls[-1].week <= int(through_week) - VACANCY_RECENT_WEEKS or ls[-1].team != team:
-                continue
-            snap = _snap_avg(ls)
-            if snap is None or snap < RISK_SNAP_PCT:
+            snap = _starter_snap(ls, team, int(through_week))
+            if snap is None:
                 continue
             fired = risk_signal(rec, injury_rows.get(gid), week, tags_fresh=tags_fresh)
             if fired is None:
