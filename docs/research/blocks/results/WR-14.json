@@ -1,0 +1,787 @@
+{
+ "block": "WR-14",
+ "title": "Physical traits for veterans, alone and by role (WR and TE)",
+ "columns": {
+  "WR": [
+   "height_in",
+   "weight_lb",
+   "speed_score",
+   "ht_x_rz_share",
+   "ht_x_ez_share",
+   "speed_x_adot"
+  ],
+  "TE": [
+   "height_in",
+   "weight_lb",
+   "speed_score",
+   "ht_x_rz_share",
+   "ht_x_ez_share",
+   "speed_x_adot"
+  ]
+ },
+ "model_columns": {
+  "WR": [
+   "height_in",
+   "height_in__known",
+   "weight_lb",
+   "weight_lb__known",
+   "speed_score",
+   "speed_score__known",
+   "ht_x_rz_share",
+   "ht_x_rz_share__known",
+   "ht_x_ez_share",
+   "ht_x_ez_share__known",
+   "speed_x_adot",
+   "speed_x_adot__known"
+  ],
+  "TE": [
+   "height_in",
+   "height_in__known",
+   "weight_lb",
+   "weight_lb__known",
+   "speed_score",
+   "speed_score__known",
+   "ht_x_rz_share",
+   "ht_x_rz_share__known",
+   "ht_x_ez_share",
+   "ht_x_ez_share__known",
+   "speed_x_adot",
+   "speed_x_adot__known"
+  ]
+ },
+ "seasons": [
+  2019,
+  2020,
+  2021,
+  2022,
+  2023,
+  2024,
+  2025
+ ],
+ "folds_tested": [
+  2019,
+  2020,
+  2021,
+  2022,
+  2023,
+  2024,
+  2025
+ ],
+ "min_week": 4,
+ "coverage": {
+  "WR": {
+   "height_in": {
+    "2019": 0.618,
+    "2020": 0.56,
+    "2021": 0.641,
+    "2022": 0.617,
+    "2023": 0.631,
+    "2024": 0.652,
+    "2025": 0.635
+   },
+   "weight_lb": {
+    "2019": 0.618,
+    "2020": 0.56,
+    "2021": 0.641,
+    "2022": 0.617,
+    "2023": 0.631,
+    "2024": 0.652,
+    "2025": 0.635
+   },
+   "speed_score": {
+    "2019": 0.564,
+    "2020": 0.498,
+    "2021": 0.559,
+    "2022": 0.551,
+    "2023": 0.563,
+    "2024": 0.553,
+    "2025": 0.531
+   },
+   "ht_x_rz_share": {
+    "2019": 0.615,
+    "2020": 0.558,
+    "2021": 0.638,
+    "2022": 0.613,
+    "2023": 0.629,
+    "2024": 0.649,
+    "2025": 0.627
+   },
+   "ht_x_ez_share": {
+    "2019": 0.615,
+    "2020": 0.556,
+    "2021": 0.636,
+    "2022": 0.609,
+    "2023": 0.627,
+    "2024": 0.648,
+    "2025": 0.626
+   },
+   "speed_x_adot": {
+    "2019": 0.56,
+    "2020": 0.491,
+    "2021": 0.55,
+    "2022": 0.54,
+    "2023": 0.549,
+    "2024": 0.538,
+    "2025": 0.508
+   }
+  },
+  "TE": {
+   "height_in": {
+    "2019": 0.621,
+    "2020": 0.688,
+    "2021": 0.667,
+    "2022": 0.628,
+    "2023": 0.678,
+    "2024": 0.723,
+    "2025": 0.694
+   },
+   "weight_lb": {
+    "2019": 0.621,
+    "2020": 0.688,
+    "2021": 0.667,
+    "2022": 0.628,
+    "2023": 0.678,
+    "2024": 0.723,
+    "2025": 0.694
+   },
+   "speed_score": {
+    "2019": 0.58,
+    "2020": 0.623,
+    "2021": 0.605,
+    "2022": 0.543,
+    "2023": 0.552,
+    "2024": 0.58,
+    "2025": 0.537
+   },
+   "ht_x_rz_share": {
+    "2019": 0.621,
+    "2020": 0.688,
+    "2021": 0.667,
+    "2022": 0.628,
+    "2023": 0.678,
+    "2024": 0.721,
+    "2025": 0.694
+   },
+   "ht_x_ez_share": {
+    "2019": 0.621,
+    "2020": 0.687,
+    "2021": 0.666,
+    "2022": 0.627,
+    "2023": 0.678,
+    "2024": 0.72,
+    "2025": 0.692
+   },
+   "speed_x_adot": {
+    "2019": 0.566,
+    "2020": 0.614,
+    "2021": 0.594,
+    "2022": 0.54,
+    "2023": 0.545,
+    "2024": 0.576,
+    "2025": 0.518
+   }
+  }
+ },
+ "folds": {
+  "2019": {
+   "pooled": {
+    "pairs": 49030,
+    "rows": 4227,
+    "sleeper": {
+     "pairwise": 0.639445,
+     "mae": 4.3414
+    },
+    "shipped": {
+     "pairwise": 0.626698,
+     "mae": 4.2579
+    },
+    "block": {
+     "pairwise": 0.627555,
+     "mae": 4.2521
+    }
+   },
+   "QB": {
+    "pairs": 4881,
+    "rows": 451,
+    "sleeper": {
+     "pairwise": 0.625487,
+     "mae": 6.7752
+    },
+    "shipped": {
+     "pairwise": 0.601926,
+     "mae": 6.362
+    },
+    "block": {
+     "pairwise": 0.601926,
+     "mae": 6.362
+    }
+   },
+   "RB": {
+    "pairs": 11721,
+    "rows": 1142,
+    "sleeper": {
+     "pairwise": 0.66624,
+     "mae": 4.3737
+    },
+    "shipped": {
+     "pairwise": 0.65549,
+     "mae": 4.3495
+    },
+    "block": {
+     "pairwise": 0.65549,
+     "mae": 4.3495
+    }
+   },
+   "WR": {
+    "pairs": 30002,
+    "rows": 1760,
+    "sleeper": {
+     "pairwise": 0.632591,
+     "mae": 4.1639
+    },
+    "shipped": {
+     "pairwise": 0.619325,
+     "mae": 4.1511
+    },
+    "block": {
+     "pairwise": 0.620925,
+     "mae": 4.1399
+    }
+   },
+   "TE": {
+    "pairs": 2426,
+    "rows": 874,
+    "sleeper": {
+     "pairwise": 0.622836,
+     "mae": 3.4009
+    },
+    "shipped": {
+     "pairwise": 0.628607,
+     "mae": 3.2674
+    },
+    "block": {
+     "pairwise": 0.626134,
+     "mae": 3.2622
+    }
+   }
+  },
+  "2020": {
+   "pooled": {
+    "pairs": 66274,
+    "rows": 4326,
+    "sleeper": {
+     "pairwise": 0.639361,
+     "mae": 4.1219
+    },
+    "shipped": {
+     "pairwise": 0.620002,
+     "mae": 4.3213
+    },
+    "block": {
+     "pairwise": 0.619775,
+     "mae": 4.32
+    }
+   },
+   "QB": {
+    "pairs": 5155,
+    "rows": 473,
+    "sleeper": {
+     "pairwise": 0.62968,
+     "mae": 6.1282
+    },
+    "shipped": {
+     "pairwise": 0.62483,
+     "mae": 6.3194
+    },
+    "block": {
+     "pairwise": 0.62483,
+     "mae": 6.3194
+    }
+   },
+   "RB": {
+    "pairs": 15442,
+    "rows": 1154,
+    "sleeper": {
+     "pairwise": 0.671221,
+     "mae": 4.1612
+    },
+    "shipped": {
+     "pairwise": 0.647973,
+     "mae": 4.365
+    },
+    "block": {
+     "pairwise": 0.647973,
+     "mae": 4.365
+    }
+   },
+   "WR": {
+    "pairs": 41254,
+    "rows": 1812,
+    "sleeper": {
+     "pairwise": 0.629175,
+     "mae": 4.1176
+    },
+    "shipped": {
+     "pairwise": 0.611189,
+     "mae": 4.2749
+    },
+    "block": {
+     "pairwise": 0.610777,
+     "mae": 4.2747
+    }
+   },
+   "TE": {
+    "pairs": 4423,
+    "rows": 887,
+    "sleeper": {
+     "pairwise": 0.634411,
+     "mae": 3.0099
+    },
+    "shipped": {
+     "pairwise": 0.598915,
+     "mae": 3.2937
+    },
+    "block": {
+     "pairwise": 0.599367,
+     "mae": 3.288
+    }
+   }
+  },
+  "2021": {
+   "pooled": {
+    "pairs": 67168,
+    "rows": 4629,
+    "sleeper": {
+     "pairwise": 0.653317,
+     "mae": 4.2076
+    },
+    "shipped": {
+     "pairwise": 0.645188,
+     "mae": 4.2077
+    },
+    "block": {
+     "pairwise": 0.644816,
+     "mae": 4.2099
+    }
+   },
+   "QB": {
+    "pairs": 5366,
+    "rows": 505,
+    "sleeper": {
+     "pairwise": 0.641446,
+     "mae": 6.3642
+    },
+    "shipped": {
+     "pairwise": 0.624301,
+     "mae": 6.1418
+    },
+    "block": {
+     "pairwise": 0.624301,
+     "mae": 6.1418
+    }
+   },
+   "RB": {
+    "pairs": 15732,
+    "rows": 1195,
+    "sleeper": {
+     "pairwise": 0.65656,
+     "mae": 4.3493
+    },
+    "shipped": {
+     "pairwise": 0.638317,
+     "mae": 4.5214
+    },
+    "block": {
+     "pairwise": 0.638317,
+     "mae": 4.5214
+    }
+   },
+   "WR": {
+    "pairs": 41222,
+    "rows": 1971,
+    "sleeper": {
+     "pairwise": 0.655039,
+     "mae": 4.1021
+    },
+    "shipped": {
+     "pairwise": 0.65203,
+     "mae": 4.0411
+    },
+    "block": {
+     "pairwise": 0.650866,
+     "mae": 4.0483
+    }
+   },
+   "TE": {
+    "pairs": 4848,
+    "rows": 958,
+    "sleeper": {
+     "pairwise": 0.641295,
+     "mae": 3.1112
+    },
+    "shipped": {
+     "pairwise": 0.632426,
+     "mae": 3.1398
+    },
+    "block": {
+     "pairwise": 0.63717,
+     "mae": 3.1356
+    }
+   }
+  },
+  "2022": {
+   "pooled": {
+    "pairs": 60022,
+    "rows": 4611,
+    "sleeper": {
+     "pairwise": 0.647096,
+     "mae": 3.8326
+    },
+    "shipped": {
+     "pairwise": 0.63555,
+     "mae": 4.0405
+    },
+    "block": {
+     "pairwise": 0.636583,
+     "mae": 4.0455
+    }
+   },
+   "QB": {
+    "pairs": 5929,
+    "rows": 485,
+    "sleeper": {
+     "pairwise": 0.668241,
+     "mae": 5.4709
+    },
+    "shipped": {
+     "pairwise": 0.665036,
+     "mae": 5.5202
+    },
+    "block": {
+     "pairwise": 0.665036,
+     "mae": 5.5202
+    }
+   },
+   "RB": {
+    "pairs": 14909,
+    "rows": 1260,
+    "sleeper": {
+     "pairwise": 0.659937,
+     "mae": 3.948
+    },
+    "shipped": {
+     "pairwise": 0.646254,
+     "mae": 4.1898
+    },
+    "block": {
+     "pairwise": 0.646254,
+     "mae": 4.1898
+    }
+   },
+   "WR": {
+    "pairs": 35837,
+    "rows": 1897,
+    "sleeper": {
+     "pairwise": 0.64305,
+     "mae": 3.7811
+    },
+    "shipped": {
+     "pairwise": 0.631414,
+     "mae": 4.0058
+    },
+    "block": {
+     "pairwise": 0.632754,
+     "mae": 4.0193
+    }
+   },
+   "TE": {
+    "pairs": 3347,
+    "rows": 969,
+    "sleeper": {
+     "pairwise": 0.595757,
+     "mae": 2.9636
+    },
+    "shipped": {
+     "pairwise": 0.579922,
+     "mae": 3.1738
+    },
+    "block": {
+     "pairwise": 0.584105,
+     "mae": 3.1712
+    }
+   }
+  },
+  "2023": {
+   "pooled": {
+    "pairs": 57890,
+    "rows": 4639,
+    "sleeper": {
+     "pairwise": 0.645725,
+     "mae": 3.7314
+    },
+    "shipped": {
+     "pairwise": 0.639921,
+     "mae": 3.9386
+    },
+    "block": {
+     "pairwise": 0.640231,
+     "mae": 3.9415
+    }
+   },
+   "QB": {
+    "pairs": 6207,
+    "rows": 515,
+    "sleeper": {
+     "pairwise": 0.623329,
+     "mae": 5.4053
+    },
+    "shipped": {
+     "pairwise": 0.630095,
+     "mae": 5.8483
+    },
+    "block": {
+     "pairwise": 0.630095,
+     "mae": 5.8483
+    }
+   },
+   "RB": {
+    "pairs": 14267,
+    "rows": 1180,
+    "sleeper": {
+     "pairwise": 0.652274,
+     "mae": 3.7698
+    },
+    "shipped": {
+     "pairwise": 0.647438,
+     "mae": 4.0712
+    },
+    "block": {
+     "pairwise": 0.647438,
+     "mae": 4.0712
+    }
+   },
+   "WR": {
+    "pairs": 34476,
+    "rows": 1994,
+    "sleeper": {
+     "pairwise": 0.651497,
+     "mae": 3.6848
+    },
+    "shipped": {
+     "pairwise": 0.64468,
+     "mae": 3.8022
+    },
+    "block": {
+     "pairwise": 0.644651,
+     "mae": 3.8069
+    }
+   },
+   "TE": {
+    "pairs": 2940,
+    "rows": 950,
+    "sleeper": {
+     "pairwise": 0.593537,
+     "mae": 2.8741
+    },
+    "shipped": {
+     "pairwise": 0.568367,
+     "mae": 3.0248
+    },
+    "block": {
+     "pairwise": 0.57483,
+     "mae": 3.0293
+    }
+   }
+  },
+  "2024": {
+   "pooled": {
+    "pairs": 60220,
+    "rows": 4678,
+    "sleeper": {
+     "pairwise": 0.643441,
+     "mae": 3.7906
+    },
+    "shipped": {
+     "pairwise": 0.632514,
+     "mae": 4.0393
+    },
+    "block": {
+     "pairwise": 0.633062,
+     "mae": 4.0407
+    }
+   },
+   "QB": {
+    "pairs": 6355,
+    "rows": 518,
+    "sleeper": {
+     "pairwise": 0.627695,
+     "mae": 5.6254
+    },
+    "shipped": {
+     "pairwise": 0.625177,
+     "mae": 6.1601
+    },
+    "block": {
+     "pairwise": 0.625177,
+     "mae": 6.1601
+    }
+   },
+   "RB": {
+    "pairs": 13258,
+    "rows": 1226,
+    "sleeper": {
+     "pairwise": 0.67612,
+     "mae": 3.8063
+    },
+    "shipped": {
+     "pairwise": 0.658244,
+     "mae": 4.1315
+    },
+    "block": {
+     "pairwise": 0.658244,
+     "mae": 4.1315
+    }
+   },
+   "WR": {
+    "pairs": 36770,
+    "rows": 1952,
+    "sleeper": {
+     "pairwise": 0.63666,
+     "mae": 3.7604
+    },
+    "shipped": {
+     "pairwise": 0.62823,
+     "mae": 3.9183
+    },
+    "block": {
+     "pairwise": 0.628637,
+     "mae": 3.9142
+    }
+   },
+   "TE": {
+    "pairs": 3837,
+    "rows": 982,
+    "sleeper": {
+     "pairwise": 0.621579,
+     "mae": 2.8633
+    },
+    "shipped": {
+     "pairwise": 0.59682,
+     "mae": 3.0461
+    },
+    "block": {
+     "pairwise": 0.601512,
+     "mae": 3.0607
+    }
+   }
+  },
+  "2025": {
+   "pooled": {
+    "pairs": 60806,
+    "rows": 4800,
+    "sleeper": {
+     "pairwise": 0.654195,
+     "mae": 3.7683
+    },
+    "shipped": {
+     "pairwise": 0.641697,
+     "mae": 3.8809
+    },
+    "block": {
+     "pairwise": 0.641845,
+     "mae": 3.8832
+    }
+   },
+   "QB": {
+    "pairs": 6432,
+    "rows": 520,
+    "sleeper": {
+     "pairwise": 0.603078,
+     "mae": 5.5168
+    },
+    "shipped": {
+     "pairwise": 0.59546,
+     "mae": 6.2439
+    },
+    "block": {
+     "pairwise": 0.59546,
+     "mae": 6.2439
+    }
+   },
+   "RB": {
+    "pairs": 16826,
+    "rows": 1255,
+    "sleeper": {
+     "pairwise": 0.682456,
+     "mae": 4.0187
+    },
+    "shipped": {
+     "pairwise": 0.669143,
+     "mae": 4.1216
+    },
+    "block": {
+     "pairwise": 0.669143,
+     "mae": 4.1216
+    }
+   },
+   "WR": {
+    "pairs": 32488,
+    "rows": 1997,
+    "sleeper": {
+     "pairwise": 0.654672,
+     "mae": 3.5407
+    },
+    "shipped": {
+     "pairwise": 0.639251,
+     "mae": 3.5471
+    },
+    "block": {
+     "pairwise": 0.639805,
+     "mae": 3.5441
+    }
+   },
+   "TE": {
+    "pairs": 5060,
+    "rows": 1028,
+    "sleeper": {
+     "pairwise": 0.622134,
+     "mae": 3.0203
+    },
+    "shipped": {
+     "pairwise": 0.624901,
+     "mae": 3.0401
+    },
+    "block": {
+     "pairwise": 0.623123,
+     "mae": 3.0569
+    }
+   }
+  }
+ },
+ "verdict": {
+  "positions": {
+   "WR": {
+    "folds_better_on_both": 3,
+    "folds": 7,
+    "passes": false,
+    "mean_pairwise_delta": 0.000328,
+    "mean_mae_delta": 0.001
+   },
+   "TE": {
+    "folds_better_on_both": 3,
+    "folds": 7,
+    "passes": false,
+    "mean_pairwise_delta": 0.002326,
+    "mean_mae_delta": 0.0026
+   }
+  },
+  "pooled_not_worse_every_fold": false
+ },
+ "passed": [],
+ "tables_digest": "b8f7ca5c6e802337",
+ "prereg_blob": "393c202b09de",
+ "module_blob": "5adbf7668998",
+ "helpers_blob": "8bb29e1d71b7",
+ "head": "f707b6e64ef6",
+ "run_at": "2026-11-29T22:02:53+00:00"
+}

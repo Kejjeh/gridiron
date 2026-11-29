@@ -355,15 +355,16 @@ def _ruled_out(rec: Mapping[str, object], row: Mapping[str, object] | None, week
         str(row.get("report_status") or "").upper() in RULED_OUT
 
 
-_Room = list[tuple[str, str, Mapping, list[Line]]]
+Room = list[tuple[str, str, Mapping, list[Line]]]
 
 
-def _rooms(sleeper_players: Mapping[str, Mapping[str, object]],
-           lines: Mapping[str, Sequence[Line]],
-           gsis_of: Callable[[str], str | None]) -> dict[tuple[str, str], _Room]:
-    """Watched-position backs with a stat line, by (Sleeper's current team,
-    position). Joined by id only (rule #3)."""
-    by_team: dict[tuple[str, str], _Room] = {}
+def _rooms_by_team(sleeper_players: Mapping[str, Mapping[str, object]],
+                   lines: Mapping[str, Sequence[Line]],
+                   gsis_of: Callable[[str], str | None]) -> dict[tuple[str, str], Room]:
+    """(team, position) -> every watched-position player Sleeper lists on that
+    team who has box-score lines: (sleeper id, gsis id, Sleeper record, lines).
+    Joined by id only (rule #3)."""
+    by_team: dict[tuple[str, str], Room] = {}
     for sid, rec in sleeper_players.items():
         if not isinstance(rec, Mapping) or not rec.get("team"):
             continue
@@ -407,7 +408,7 @@ def high_snap_starters(sleeper_players: Mapping[str, Mapping[str, object]],
     if through_week is None or not lines:
         return []
     out: list[WatchedStarter] = []
-    for (team, pos), backs in sorted(_rooms(sleeper_players, lines, gsis_of).items()):
+    for (team, pos), backs in sorted(_rooms_by_team(sleeper_players, lines, gsis_of).items()):
         if plays is not None and plays(team) is False:
             continue
         for sid, gid, rec, ls in backs:
@@ -416,6 +417,47 @@ def high_snap_starters(sleeper_players: Mapping[str, Mapping[str, object]],
                 out.append(WatchedStarter(team, pos, DepthBack(sid, gid, _name(rec, sid), snap)))
     return out
 
+
+def _depth(backs: Room, sid: str, team: str, injury_rows: Mapping[str, Mapping] | None, *,
+           week: int, through_week: int,
+           snap_of: Callable[[Sequence[Line]], float | None] | None = None,
+           ) -> tuple[DepthBack | None, DepthBack | None, tuple[str, ...], str]:
+    """(next in line, runner-up, backs with UNKNOWN snaps, committee note)
+    behind starter `sid`: the backs on `team` who played within
+    `BACKUP_RECENT_WEEKS` and are not ruled out, by snap share (`snap_of`,
+    default his mean over his last `RISK_GAMES` games). Unknown snaps are
+    never "no snaps": they make who is next UNKNOWN."""
+    rows = injury_rows or {}
+    behind, unknown = [], []
+    for osid, ogid, orec, ols in backs:
+        if osid == sid or ols[-1].week <= int(through_week) - BACKUP_RECENT_WEEKS \
+                or ols[-1].team != team or _ruled_out(orec, rows.get(ogid), week):
+            continue
+        if snap_of is not None:
+            osnap = snap_of(ols)
+        else:
+            osnap = _snap_avg(ols) if len(ols) >= RISK_MIN_GAMES else ols[-1].snap_pct
+        if osnap is None:
+            unknown.append(_name(orec, osid))
+            continue
+        behind.append(DepthBack(osid, ogid, _name(orec, osid), round(osnap, 1)))
+    behind.sort(key=lambda b: (-b.snap_pct, b.name))
+    unknown.sort()
+    backup = behind[0] if behind else None
+    runner = behind[1] if len(behind) > 1 else None
+    if unknown:
+        committee = (f"snap counts UNKNOWN for {', '.join(unknown)}: who is next in "
+                     f"line is UNKNOWN")
+    elif backup is None or backup.snap_pct < COMMITTEE_MIN_SNAP:
+        committee = (f"no back behind him has {COMMITTEE_MIN_SNAP:.0f}% of the snaps: "
+                     f"the work may be split")
+    elif runner is not None and backup.snap_pct - runner.snap_pct < COMMITTEE_GAP:
+        committee = (f"a committee: {backup.name} {backup.snap_pct:.0f}% and "
+                     f"{runner.name} {runner.snap_pct:.0f}% of snaps, within "
+                     f"{COMMITTEE_GAP:.0f} points")
+    else:
+        committee = ""
+    return backup, runner, tuple(unknown), committee
 
 def role_risks(sleeper_players: Mapping[str, Mapping[str, object]],
                lines: Mapping[str, Sequence[Line]], injury_rows: Mapping[str, Mapping] | None,
@@ -435,7 +477,7 @@ def role_risks(sleeper_players: Mapping[str, Mapping[str, object]],
     if through_week is None or not lines or injury_rows is None:
         return []
     out: list[RoleRisk] = []
-    for (team, pos), backs in sorted(_rooms(sleeper_players, lines, gsis_of).items()):
+    for (team, pos), backs in sorted(_rooms_by_team(sleeper_players, lines, gsis_of).items()):
         if plays is not None and plays(team) is False:
             continue                        # a declared bye: no game, no role to lose
         for sid, gid, rec, ls in backs:
@@ -446,35 +488,115 @@ def role_risks(sleeper_players: Mapping[str, Mapping[str, object]],
             if fired is None:
                 continue
             kind, signal = fired
-            behind, unknown = [], []
-            for osid, ogid, orec, ols in backs:
-                if osid == sid or ols[-1].week <= int(through_week) - BACKUP_RECENT_WEEKS \
-                        or ols[-1].team != team \
-                        or _ruled_out(orec, injury_rows.get(ogid), week):
-                    continue
-                osnap = _snap_avg(ols) if len(ols) >= RISK_MIN_GAMES else ols[-1].snap_pct
-                if osnap is None:
-                    unknown.append(_name(orec, osid))   # unknown is not "no snaps"
-                    continue
-                behind.append(DepthBack(osid, ogid, _name(orec, osid), round(osnap, 1)))
-            behind.sort(key=lambda b: (-b.snap_pct, b.name))
-            unknown.sort()
-            backup = behind[0] if behind else None
-            runner = behind[1] if len(behind) > 1 else None
-            if unknown:
-                committee = (f"snap counts UNKNOWN for {', '.join(unknown)}: who is next in "
-                             f"line is UNKNOWN")
-            elif backup is None or backup.snap_pct < COMMITTEE_MIN_SNAP:
-                committee = (f"no back behind him has {COMMITTEE_MIN_SNAP:.0f}% of the snaps: "
-                             f"the work may be split")
-            elif runner is not None and backup.snap_pct - runner.snap_pct < COMMITTEE_GAP:
-                committee = (f"a committee: {backup.name} {backup.snap_pct:.0f}% and "
-                             f"{runner.name} {runner.snap_pct:.0f}% of snaps, within "
-                             f"{COMMITTEE_GAP:.0f} points")
-            else:
-                committee = ""
+            backup, runner, unknown, committee = _depth(
+                backs, sid, team, injury_rows, week=week, through_week=through_week)
             opps = _mean([ln.opps for ln in ls[-RISK_GAMES:]]) or 0.0
             out.append(RoleRisk(int(week), team, pos, DepthBack(sid, gid, _name(rec, sid), snap),
                                 float(opps), signal, backup, runner, committee, kind,
-                                tuple(unknown)))
+                                unknown))
+    return out
+
+
+# -- The standing handcuff map and the workload collapse --------------------
+# Owner request 2026-11-29 (the week-11 miss: a lead back hurt in his game,
+# whose backup another manager claimed two days later). Both read box scores
+# only, like the rows above: a map and a watch row, never a move or a claim.
+
+
+@dataclass(frozen=True)
+class Handcuff:
+    """An RB starter (`RISK_SNAP_PCT`+ of snaps over his last `RISK_GAMES`
+    games) and the back next in line behind him, whether or not anything is
+    wrong this week."""
+
+    team: str
+    starter: DepthBack
+    starter_opps: float
+    backup: DepthBack | None
+    runner_up: DepthBack | None
+    committee: str
+    unknown_snaps: tuple[str, ...] = ()
+
+
+def handcuffs(sleeper_players: Mapping[str, Mapping[str, object]],
+              lines: Mapping[str, Sequence[Line]], injury_rows: Mapping[str, Mapping] | None,
+              *, week: int, through_week: int | None,
+              gsis_of: Callable[[str], str | None]) -> list[Handcuff]:
+    """Every current RB starter and his next back (`_depth`). A starter who
+    has not played in `VACANCY_RECENT_WEEKS` weeks, or whose last line is for
+    another team, is not one (the role-opening watch has him)."""
+    if through_week is None or not lines:
+        return []
+    out: list[Handcuff] = []
+    for (team, _pos), backs in sorted(_rooms_by_team(sleeper_players, lines, gsis_of).items()):
+        for sid, gid, rec, ls in backs:
+            if ls[-1].week <= int(through_week) - VACANCY_RECENT_WEEKS or ls[-1].team != team:
+                continue
+            snap = _snap_avg(ls)
+            if snap is None or snap < RISK_SNAP_PCT:
+                continue
+            backup, runner, unknown, committee = _depth(
+                backs, sid, team, injury_rows, week=week, through_week=through_week)
+            opps = _mean([ln.opps for ln in ls[-RISK_GAMES:]]) or 0.0
+            out.append(Handcuff(team, DepthBack(sid, gid, _name(rec, sid), snap), float(opps),
+                                backup, runner, committee, unknown))
+    return out
+
+
+#: A workload collapse: his snap share in his LAST game is at most this
+#: fraction of his mean over the `RISK_GAMES` games before it (an in-game
+#: injury, a benching). Starters only (`RISK_SNAP_PCT`+ before).
+COLLAPSE_FRACTION = 0.5
+
+
+@dataclass(frozen=True)
+class Collapse:
+    week: int                   # the game the share fell in
+    team: str
+    starter: DepthBack          # snap_pct: his mean BEFORE that game
+    last_snap_pct: float
+    #: the back with the most snaps IN that game (who took the work), and the
+    #: next one.
+    backup: DepthBack | None
+    runner_up: DepthBack | None
+    committee: str
+    unknown_snaps: tuple[str, ...] = ()
+
+    @property
+    def key(self) -> str:
+        return f"{self.starter.sleeper_id}:wk{self.week}"
+
+
+def workload_collapses(sleeper_players: Mapping[str, Mapping[str, object]],
+                       lines: Mapping[str, Sequence[Line]],
+                       injury_rows: Mapping[str, Mapping] | None, *, week: int,
+                       through_week: int | None,
+                       gsis_of: Callable[[str], str | None]) -> list[Collapse]:
+    """Starters whose snap share in the latest week's game (`through_week`)
+    fell to `COLLAPSE_FRACTION` or less of their mean over the games before.
+    Read from box scores only, so it arrives once the week's snaps are
+    published (the day after the game), before any practice report. A cause
+    is never guessed: the row says the share fell, not why."""
+    if through_week is None or not lines:
+        return []
+    out: list[Collapse] = []
+    for (team, _pos), backs in sorted(_rooms_by_team(sleeper_players, lines, gsis_of).items()):
+        for sid, gid, rec, ls in backs:
+            last = ls[-1]
+            if last.week != int(through_week) or last.team != team or last.snap_pct is None:
+                continue
+            before = _snap_avg(ls[:-1])
+            if before is None or before < RISK_SNAP_PCT \
+                    or last.snap_pct > COLLAPSE_FRACTION * before:
+                continue
+
+            def in_game(ols: Sequence[Line]) -> float | None:
+                o = ols[-1]
+                return o.snap_pct if o.week == int(through_week) else 0.0
+            backup, runner, unknown, committee = _depth(
+                backs, sid, team, injury_rows, week=week, through_week=through_week,
+                snap_of=in_game)
+            out.append(Collapse(int(through_week), team,
+                                DepthBack(sid, gid, _name(rec, sid), before),
+                                float(last.snap_pct), backup, runner, committee, unknown))
     return out
