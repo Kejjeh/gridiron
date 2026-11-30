@@ -57,6 +57,10 @@ skill runs it every week so accuracy accumulates.
   direction is pooled (every pair, waivers against the drop) and is not
   comparable. `--acted` waiver keys still name the drop:
   `waiver:<slot>:<drop>:<add>`.
+  **Owner re-check pending (2026-11-29):** a waiver add whose displaced
+  starter did not play (no stat line, even when the board projected him at 0)
+  is ungradeable, so the waiver rate omits such calls (week 11: Ward over an
+  out Maye). Tracked in #39.
 - The **shoot-out** line compares this repo's projection, Sleeper's
   pre-kickoff projection and their average on the same players; report the
   week and the season-to-date line — it decides which projection the page
