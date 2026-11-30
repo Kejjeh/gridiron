@@ -229,11 +229,19 @@ def test_the_market_is_scored_on_the_players_it_covers_beside_the_page_and_sleep
 def test_old_ledger_rows_load_and_upsert_beside_the_new_columns(tmp_path):
     committed = ROOT / "data" / "ledger" / "grades" / "season2026.csv"
     assert grading.read_ledger(committed), "the committed ledger must still read"
+    # A ledger written before the market columns existed, built from the
+    # committed one so the test survives the committed ledger being refreshed
+    # in the new format.
     with committed.open(encoding="utf-8", newline="") as fh:
-        header = next(csv.reader(fh))
-    assert "market_v1_pairwise" not in header       # written before the columns existed
+        src = list(csv.DictReader(fh))
+    keep = [c for c in src[0] if "mkt" not in c and "market" not in c]
     ledger = tmp_path / "season2026.csv"
-    shutil.copyfile(committed, ledger)
+    with ledger.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=keep, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(src)
+    with ledger.open(encoding="utf-8", newline="") as fh:
+        assert "market_v1_pairwise" not in next(csv.reader(fh))
     old = grading.read_ledger(ledger)
     m = GW.market_shootouts(_archive(), ACTUALS)
     row = GW.aggregate(grade_archive({"week": 9}, {}), 2026, Path("week09_x.json"),
@@ -242,12 +250,12 @@ def test_old_ledger_rows_load_and_upsert_beside_the_new_columns(tmp_path):
     rows = GW.upsert(ledger, row)
     assert len(rows) == len(old) + 1
     reread = grading.read_ledger(ledger)
-    by_week = {r["week"]: r for r in reread}
+    by_week = {(r["week"], r["archive"]): r for r in reread}
     for r in old:                                  # every old value kept, new columns blank
-        kept = by_week[r["week"]]
+        kept = by_week[(r["week"], r["archive"])]
         assert all(kept[k] == v for k, v in r.items())
         assert kept["market_v1_pairwise"] == "" and kept["mkt_pairs"] == ""
-    assert by_week["9"]["market_v1_pairwise"] == "1.0"
+    assert by_week[("9", "week09_x.json")]["market_v1_pairwise"] == "1.0"
     assert grading.report_card(reread, 2026).any
     assert "market_v1 (record-only)" in GW.shootout_line(reread)
     # an old row merged from a carried ledger keeps its values too
