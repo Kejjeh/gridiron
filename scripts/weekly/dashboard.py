@@ -160,7 +160,7 @@ def ros_block(*, weeks, schedule, injuries, directory, season, week, players, cr
             | (table["held_by"] == "MINE")
         cols = ["sleeper_id", "gsis_id", "name", "position", "team", "held_by", "pos_rank",
                 "ros", "ros_pg", "playoff", "games_left", "byes", "method", "next_week",
-                "reserve_since", "last_game", "idle_games"]
+                "reserve_since", "last_game", "idle_games", "weeks"]
         return {"status": status, "from_week": week, "through_week": ros.HORIZON_END,
                 "playoff_weeks": list(ros.PLAYOFF_WEEKS),
                 "note": "points, not ΔP(win): for holds, drops and trades; the page "
