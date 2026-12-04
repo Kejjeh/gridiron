@@ -40,6 +40,7 @@ from gridiron.external_ranks import (AMBIGUOUS, NOT_HELD, TEAM_DIFFERS, RankRow,
                                      resolve, universe_from_record)
 from gridiron.ids import normalize_id
 from gridiron.paths import OUTPUTS
+from gridiron.streaming import idle_flag
 from gridiron.trends import FALLING, MIXED, RISING, STEADY, TOO_FEW
 
 DEFAULT_RECORD = OUTPUTS / "dashboard" / "dashboard_latest.json"
@@ -352,6 +353,7 @@ def rest_of_season(rv: Review) -> list[str]:
             f"| {pos} | " + "; ".join(f"{p.get('name')} {p.get('pos_rank')} · {_fmt(p.get('ros'))}"
                                       for p in mine) +
             " | " + ("; ".join(f"{p.get('name')} {p.get('pos_rank')} · {_fmt(p.get('ros'))}"
+                               + (f" ({idle_flag(p)})" if idle_flag(p) else "")
                                for p in fas) or "—") +
             " | " + (", ".join(f"{p.get('name')} +{_fmt(float(p['ros']) - low)}" for p in better)
                      or "none") + " |")

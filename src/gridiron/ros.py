@@ -66,6 +66,11 @@ SCHEDULE_ADJUST = True
 #: says who is on a reserve list and since when; those games are 0. Beyond
 #: them nothing is guessed — the stint is flagged (rule #11).
 IR_MIN_GAMES = 4
+#: A player whose team has played at least this many games since his last
+#: stat line is flagged "idle": his rate rests on games he is no longer
+#: playing (inactive, a healthy scratch, cut, or a new team's depth chart).
+#: Flagged, never re-ranked (owner decision pending, 2026-12-04).
+IDLE_FLAG_GAMES = 2
 #: The chosen method per position and the learned combination, written by
 #: scripts/research/ros_backtest.py --save.
 WEIGHTS_PATH = Path(__file__).resolve().parent / "models" / "ros_weights.json"
@@ -359,7 +364,7 @@ def build_table(*, weeks: pd.DataFrame | None, schedule: pd.DataFrame | None,
 
     cols = ["gsis_id", "position", "team", "method", "rate", "next_week", "source",
             "ppg", "games_played", "games_left", "byes", "ros", "ros_pg", "playoff",
-            "depth_rank", "reserve_since", "weeks"]
+            "depth_rank", "reserve_since", "last_game", "idle_games", "weeks"]
     if weeks is None or len(weeks) == 0:
         return pd.DataFrame(columns=cols), "no box scores to project from"
     weights = weights if weights is not None else (load_weights() or {})
@@ -399,6 +404,21 @@ def build_table(*, weeks: pd.DataFrame | None, schedule: pd.DataFrame | None,
                 "next_week": round(float(cand["adv"]), 3),
                 "reserve_since": stints.get(gid)}
 
+    last_game: dict[str, int] = {}
+    if "gsis_id" in weeks and "week" in weeks:
+        wk = weeks.loc[pd.to_numeric(weeks["week"], errors="coerce") < int(week)]
+        for g, w in wk.groupby("gsis_id")["week"].max().items():
+            last_game[str(g)] = int(w)
+
+    def idle(gid: str, team: str) -> tuple[int | None, int | None]:
+        """(his last week with a stat line, his team's games since then
+        before `week`); None when either is unknown."""
+        lg = last_game.get(str(gid))
+        games = sched.game_weeks.get(str(team))
+        if lg is None or not games:
+            return lg, None
+        return lg, sum(1 for w in games if lg < w < int(week))
+
     rows = []
     for gid, pe in ev.players.items():
         pos = str(positions.get(gid) or pe.position or "").upper()
@@ -421,6 +441,7 @@ def build_table(*, weeks: pd.DataFrame | None, schedule: pd.DataFrame | None,
         # shared job is not something a ROS number can know)
         dr = (ctx.features.get(gid) or {}).get("depth_rank")
         row["depth_rank"] = None if dr is None or dr != dr else int(dr)
+        row["last_game"], row["idle_games"] = idle(gid, team)
         rows.append(row)
     if ctx.model is not None and "DEF" in ctx.model.adv:
         dh = (inputs or {}).get("defense")
