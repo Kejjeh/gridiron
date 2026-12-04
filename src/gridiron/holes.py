@@ -10,6 +10,13 @@ starter on a bye and the bench player who can take his slot, or that none
 can. A player with no ROS row has an UNKNOWN bye: he is listed, never
 assumed to play. Planning only: nothing here is a move, and each week's
 lineup is still the board's call that week. Standard library only.
+
+2026-12-04: an open hole also names that week's best free agents (`Filler`),
+ranked by their ROS line for THAT week (opponent included), never by the
+season total. Only rows the ROS block labels FA, at a position the slot
+takes, with a game that week. Availability is UNVERIFIED (claim-only until a
+waiver clears) and a flag such as an idle player's is shown, never used to
+re-rank. Points, not ΔP(win).
 """
 from __future__ import annotations
 
@@ -18,6 +25,8 @@ from typing import Mapping, Sequence
 
 #: How many weeks after the board's week are checked.
 WEEKS_AHEAD = 3
+#: How many free agents an open hole names.
+FILLERS = 3
 #: Which roster positions can fill each lineup slot.
 SLOT_POSITIONS: dict[str, frozenset[str]] = {
     "QB": frozenset({"QB"}), "RB": frozenset({"RB"}), "WR": frozenset({"WR"}),
@@ -28,6 +37,21 @@ SLOT_POSITIONS: dict[str, frozenset[str]] = {
 
 
 @dataclass(frozen=True)
+class Filler:
+    """A free agent who could take an open slot in one week, by that week's line."""
+    sleeper_id: str
+    name: str
+    team: str
+    opponent: str
+    points: float
+    flag: str = ""
+
+    def describe(self) -> str:
+        return (f"{self.name} ({self.team} vs {self.opponent}, {self.points:.1f}"
+                + (f"; {self.flag}" if self.flag else "") + ")")
+
+
+@dataclass(frozen=True)
 class Hole:
     week: int
     slot: str
@@ -35,6 +59,7 @@ class Hole:
     starter: str
     cover_id: str = ""          # the bench player who can take the slot, "" when none
     cover: str = ""
+    fillers: tuple[Filler, ...] = ()     # open holes only: that week's best free agents
 
     @property
     def open(self) -> bool:
@@ -42,8 +67,53 @@ class Hole:
 
     def describe(self) -> str:
         head = f"Week {self.week}: {self.starter} ({self.slot}) is on bye"
-        return (f"{head}; {self.cover} on your bench can take the slot." if self.cover_id
-                else f"{head} and nobody on your bench can play {self.slot}: plan a pickup.")
+        if self.cover_id:
+            return f"{head}; {self.cover} on your bench can take the slot."
+        text = f"{head} and nobody on your bench can play {self.slot}: plan a pickup."
+        if self.fillers:
+            return (text + f" Best free agents that week (ROS points for week {self.week}, "
+                    "availability UNVERIFIED): "
+                    + ", ".join(f.describe() for f in self.fillers) + ".")
+        return text + " The ROS block has no free agent with a projected game that week."
+
+
+def _week_line(raw: object, week: int) -> tuple[str, float] | None:
+    """(opponent, points) from a ROS row's `weeks` text ("13:MIA:12.59 ..."),
+    or None when he has no line that week."""
+    for tok in str(raw or "").split():
+        parts = tok.split(":")
+        if len(parts) == 3 and parts[0].isdigit() and int(parts[0]) == week:
+            try:
+                return parts[1], float(parts[2])
+            except ValueError:
+                return None
+    return None
+
+
+def _flag(row: Mapping) -> str:
+    try:                                   # the ROS module's own rule, lazily (pandas)
+        from gridiron.streaming import idle_flag
+    except ImportError:                    # pragma: no cover - stdlib-only callers
+        return ""
+    return idle_flag(row)
+
+
+def _fillers(record: Mapping, slot: str, week: int, mine: set[str],
+             n: int = FILLERS) -> tuple[Filler, ...]:
+    ok = SLOT_POSITIONS.get(slot, frozenset({slot}))
+    found = []
+    for p in (record.get("ros") or {}).get("players") or ():
+        sid = str(p.get("sleeper_id"))
+        if (str(p.get("held_by") or "") != "FA" or sid in mine
+                or str(p.get("position") or "").upper() not in ok):
+            continue
+        line = _week_line(p.get("weeks"), week)
+        if line is None:
+            continue
+        found.append(Filler(sid, str(p.get("name") or sid), str(p.get("team") or ""),
+                            line[0], line[1], _flag(p)))
+    found.sort(key=lambda f: (-f.points, f.sleeper_id))
+    return tuple(found[:n])
 
 
 def _byes(record: Mapping) -> dict[str, set[int] | None]:
@@ -102,7 +172,8 @@ def lineup_holes(record: Mapping, *, weeks_ahead: int = WEEKS_AHEAD
                           and v not in byes[str(p.get("sleeper_id"))]), None)
             name = str(roster.get(sid, {}).get("name") or sid)
             if cover is None:
-                holes.append(Hole(v, slot, sid, name))
+                holes.append(Hole(v, slot, sid, name,
+                                  fillers=_fillers(record, slot, v, set(roster))))
             else:
                 used.add(str(cover.get("sleeper_id")))
                 holes.append(Hole(v, slot, sid, name, str(cover.get("sleeper_id")),
