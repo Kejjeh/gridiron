@@ -87,3 +87,5 @@ the player's kickoff is never stacked (the grader's own pre-kickoff rule).
 - 2026-12-04: the watch's notable rows (`alert` true) post too, key `notable:{id}:{when}`; a
   league drop is notable when he had a real role in his last 2 weeks (`notable.DROP_ROLE_*`,
   volume only; thresholds an owner decision). ROS rows flag `no game since wkN` (`ros.IDLE_FLAG_GAMES`).
+- Byes ahead (`gridiron.holes`): a best-lineup starter's proven bye in the next 3 weeks with no
+  bench cover alerts once (`hole:{id}:s{season}w{week}`) and is listed in the weekly review.

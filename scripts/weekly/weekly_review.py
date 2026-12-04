@@ -361,6 +361,20 @@ def rest_of_season(rv: Review) -> list[str]:
                       "still go through the page's verdicts above.", ""]
 
 
+def holes_ahead(rv: Review) -> list[str]:
+    """Starters' byes in the next weeks, each with its bench cover or none
+    (`gridiron.holes`)."""
+    from gridiron.holes import WEEKS_AHEAD, lineup_holes
+    holes, notes = lineup_holes(rv.r)
+    out = [f"## Byes ahead (next {WEEKS_AHEAD} weeks)", ""]
+    if not holes:
+        out.append("No starter of this week's best lineup has a bye ahead."
+                   if not notes else "Byes ahead UNKNOWN.")
+    out += [f"- {'**HOLE** ' if h.open else ''}{h.describe()}" for h in holes]
+    out += [f"- _{n}_" for n in notes]
+    return out + [""]
+
+
 def rankings(rv: Review, ranks: Sequence[Sequence[RankRow]]) -> list[str]:
     out: list[str] = []
     universe = universe_from_record(rv.r)
@@ -423,7 +437,7 @@ def build_review(record: Mapping[str, object], *,
                  watch: Sequence[str] = ()) -> str:
     rv = Review(record)
     parts = (header(rv) + actions(rv) + lineup_checks(rv) + roster_usage(rv)
-             + free_agents(rv, watch) + rest_of_season(rv) + rankings(rv, ranks)
+             + free_agents(rv, watch) + holes_ahead(rv) + rest_of_season(rv) + rankings(rv, ranks)
              + sleeper_checks(rv, watch))
     if not record.get("usage"):
         parts.insert(0, "> This record carries no usage block (built before "

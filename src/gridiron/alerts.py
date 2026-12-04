@@ -66,7 +66,7 @@ PRIORITY_HIGH, PRIORITY_DEFAULT, PRIORITY_LOW = 4, 3, 2
 @dataclass(frozen=True)
 class Alert:
     key: str
-    kind: str                   # risk | opening | volume | collapse | handcuff | notable | trending | news
+    kind: str                   # risk | opening | volume | collapse | handcuff | notable | hole | trending | news
     title: str
     lines: tuple[str, ...]
     priority: int = PRIORITY_DEFAULT
@@ -233,6 +233,17 @@ def build_alerts(record: Mapping, *, trending: Sequence[Mapping] | None = None,
                          + (drop, "Check his Sleeper card before any claim."),
                          PRIORITY_HIGH if dropped else PRIORITY_DEFAULT,
                          str(n.get("id") or "")))
+
+    # a starter's bye ahead with nobody on the bench to cover it
+    # (gridiron.holes): once per (starter, week), as soon as the board sees it
+    from gridiron.holes import lineup_holes
+    for h in lineup_holes(record)[0]:
+        if h.open:
+            out.append(Alert(f"hole:{h.starter_id}:s{season}w{h.week}", "hole",
+                             f"Lineup hole in week {h.week}: {h.slot} ({h.starter} on bye)",
+                             (h.describe(), drop,
+                              "Planning only: that week's lineup is the board's call."),
+                             PRIORITY_LOW, h.starter_id))
 
     pool = {str(_m(p).get("id")): _m(p) for p in _m(record.get("radar")).get("pool") or ()}
     for rank, t in enumerate(trending or (), 1):
