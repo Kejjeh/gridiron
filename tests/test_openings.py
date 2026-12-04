@@ -221,3 +221,42 @@ def test_the_page_and_the_review_render_the_list_or_say_unknown():
     text = "\n".join(mod.notable_lines(w.record()))
     assert "Role openings and starter volume" in text and "NEW Invented back2" in text
     assert "Not in this record" in "\n".join(mod.notable_lines({"notable": []}))
+
+
+def test_a_league_drop_with_a_real_role_is_notable_and_alerts():
+    """2026-12-03: a back dropped after a 13-opportunity, 32%-snap game sat on
+    waivers two days and the watch never named him (not last season's
+    starter, not this week's). A recent real role now makes the drop notable."""
+    from gridiron.alerts import build_alerts
+    f = pd.concat([frame(), pd.DataFrame([row("00-cut", 7, "NOO", "RB", 0.20, carries=4),
+                                          row("00-cut", 8, "NOO", "RB", 0.32, carries=12,
+                                              targets=1),
+                                          row("00-idle", 8, "NOO", "RB", 0.10, carries=3)])])
+    ls = O.lines_by_player(f, through_week=THROUGH)
+    assert "13 opportunities, 32% of snaps" in N.drop_role_reason("RB", ls["00-cut"], THROUGH)
+    assert N.drop_role_reason("RB", ls["00-idle"], THROUGH) == ""
+    assert N.drop_role_reason("RB", ls["00-cut"], None) == ""
+    assert N.drop_role_reason("K", ls["00-cut"], THROUGH) == ""
+    old = [ln for ln in ls["00-cut"] if ln.week == 7]               # 4 carries, 20%: no role
+    assert N.drop_role_reason("RB", old, THROUGH) == ""
+    sleeper = {**SLEEPER, "cut": {"full_name": "Cut Back", "position": "RB", "team": "NOO"},
+               "idle": {"full_name": "Idle Back", "position": "RB", "team": "NOO"}}
+    drops = {s: N.Drop(s, 12, NOW - timedelta(hours=3), "waiver") for s in ("cut", "idle")}
+    w = N.build_watch(
+        [P("cut", "RB", "NOO", 4.0), P("idle", "RB", "NOO", 4.0)], sleeper_players=sleeper,
+        market_of=lambda p: None, prior={}, prior_season=2025, drops=drops, drops_note="",
+        now=NOW, best=lineup(), slots=SLOTS, out_designations={"OUT", "IR"},
+        usage_frame=f, through_week=THROUGH, gsis_of={**GSIS, "cut": "00-cut",
+                                                      "idle": "00-idle"}.get)
+    names = [n.player.sleeper_id for n in w.notable]
+    assert names == ["cut"], "a drop with no recent role is not notable"
+    assert "a real role in week 8" in " ".join(w.notable[0].why)
+    rec = {"season": 2026, "week": 9, "watch": w.record(), "roster": [], "ros": {}}
+    got = [a for a in build_alerts(rec) if a.kind == "notable"]
+    assert len(got) == 1 and got[0].title.startswith("Dropped in your league: Invented cut")
+    assert got[0].key.startswith("notable:cut:") and got[0].player_id == "cut"
+    assert any("a real role in week 8" in ln for ln in got[0].lines)
+    # an old, already-alerted row (alert False) posts nothing
+    quiet = {**rec, "watch": {**rec["watch"],
+                              "notable": [{**rec["watch"]["notable"][0], "alert": False}]}}
+    assert not [a for a in build_alerts(quiet) if a.kind == "notable"]

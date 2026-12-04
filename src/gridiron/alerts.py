@@ -66,7 +66,7 @@ PRIORITY_HIGH, PRIORITY_DEFAULT, PRIORITY_LOW = 4, 3, 2
 @dataclass(frozen=True)
 class Alert:
     key: str
-    kind: str                   # risk | opening | volume | collapse | handcuff | trending | news
+    kind: str                   # risk | opening | volume | collapse | handcuff | notable | trending | news
     title: str
     lines: tuple[str, ...]
     priority: int = PRIORITY_DEFAULT
@@ -215,6 +215,24 @@ def build_alerts(record: Mapping, *, trending: Sequence[Mapping] | None = None,
                          f"({h.get('team')})",
                          tuple(lines) + (str(b.get("waiver") or ""), drop), PRIORITY_LOW,
                          str(b.get("id") or "")))
+
+    # the board's notable free agents that just changed (a league drop worth a
+    # look, or a player who just entered the pool): the board already flags
+    # them `alert` for 48 h; until 2026-12-04 they never reached the thread
+    for n in watch.get("notable") or ():
+        n = _m(n)
+        if not n.get("alert"):
+            continue
+        when = str(n.get("dropped_at") or n.get("first_seen") or "")
+        dropped = n.get("dropped_by") is not None
+        out.append(Alert(f"notable:{n.get('id')}:{when}", "notable",
+                         (f"Dropped in your league: " if dropped else "New free agent: ")
+                         + f"{n.get('name')} ({n.get('position')} {n.get('team')})",
+                         tuple(str(x) for x in (n.get("why") or ()) if x)
+                         + tuple(str(x) for x in (n.get("status"), n.get("waiver")) if x)
+                         + (drop, "Check his Sleeper card before any claim."),
+                         PRIORITY_HIGH if dropped else PRIORITY_DEFAULT,
+                         str(n.get("id") or "")))
 
     pool = {str(_m(p).get("id")): _m(p) for p in _m(record.get("radar")).get("pool") or ()}
     for rank, t in enumerate(trending or (), 1):
