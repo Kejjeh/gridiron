@@ -302,3 +302,27 @@ def test_the_board_record_carries_ros_without_other_managers_names(tmp_path):
     assert "counted as played, NOT as byes" in block["status"]   # the fixture's short schedule
     mine = [p for p in block["players"] if p["held_by"] == "MINE"]
     assert all(p["ros"] >= 0 for p in mine if p["position"] != "DEF")
+
+
+def test_a_player_idle_for_his_teams_last_games_is_flagged_never_reranked():
+    """2026-12-03: a free agent ranked RB21 at 9.9 a game had not played a
+    snap since week 8. The row now says so; the ranking is untouched."""
+    from gridiron.streaming import idle_flag, row_flags
+    sched = _schedule()
+    weeks = _weeks()
+    weeks = weeks.loc[~((weeks["gsis_id"] == "wr2") & (weeks["week"] > 2))]
+    table, _ = R.build_table(weeks=weeks, schedule=sched, injuries=None, inputs=None, week=5,
+                             weights={"choice": {"WR": "ppg"}})
+    t = table.set_index("gsis_id")
+    assert t.loc["wr1", "last_game"] == 4 and t.loc["wr1", "idle_games"] == 0
+    assert t.loc["wr2", "last_game"] == 2 and t.loc["wr2", "idle_games"] == 2   # CCC played 3, 4
+    assert t.loc["wr2", "rate"] == pytest.approx(6.0)                # same number, not re-ranked
+    assert idle_flag(t.loc["wr2"].to_dict()) == "no game since wk2 (2 team games missed)"
+    assert idle_flag(t.loc["wr1"].to_dict()) == ""
+    assert "no game since wk2 (2 team games missed)" in row_flags(t.loc["wr2"].to_dict())
+    full = _weeks()
+    one = full.loc[~((full["gsis_id"] == "wr2") & (full["week"] > 3))]
+    t1 = R.build_table(weeks=one, schedule=sched, injuries=None, inputs=None, week=5,
+                       weights={"choice": {"WR": "ppg"}})[0].set_index("gsis_id")
+    assert t1.loc["wr2", "idle_games"] == 1 and idle_flag(t1.loc["wr2"].to_dict()) == ""
+    assert idle_flag({"last_game": None, "idle_games": None}) == ""      # unknown: no flag

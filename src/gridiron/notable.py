@@ -71,6 +71,15 @@ STARTER_RANK = {"QB": 12, "RB": 24, "WR": 30, "TE": 12}
 MIN_PRIOR_GAMES = 4
 #: How far back a league drop still makes a pool player notable.
 DROP_WINDOW_DAYS = 10
+#: A league drop is worth a look when, in one of his team's last
+#: `DROP_ROLE_WEEKS` weeks, he had a real role: at least this many
+#: opportunities (targets + carries) OR this share of snaps. 2026-12-03:
+#: a back dropped after a 13-opportunity, 32%-snap game was claimable for two
+#: days and nothing said so (he was neither last season's starter nor this
+#: week's). Volume only (rule #6). Owner decision pending.
+DROP_ROLE_WEEKS = 2
+DROP_ROLE_OPPS = {"RB": 10.0, "WR": 5.0, "TE": 4.0}
+DROP_ROLE_SNAP_PCT = {"RB": 30.0, "WR": 60.0, "TE": 50.0}
 #: A notable row is on the first screen this long after each transition.
 ALERT_HOURS = 48
 #: Rows shown before "and N more" (the record keeps every notable row: its
@@ -363,6 +372,27 @@ class RiskRow:
                 "holder": self.holder, "waiver": self.waiver,
                 "waiver_phase": None if self.clock is None else self.clock.phase,
                 "alert": self.alert, "first_seen": _iso(self.first_seen)}
+
+
+def drop_role_reason(position: str, lines, through_week: int | None) -> str:
+    """Why a dropped player had a real role lately (his best recent game by
+    opportunities), or "" when he did not, or when it is unknown."""
+    pos = str(position or "").upper()
+    if pos not in DROP_ROLE_OPPS or through_week is None:
+        return ""
+    recent = [ln for ln in lines if ln.week > int(through_week) - DROP_ROLE_WEEKS]
+    hits = [ln for ln in recent
+            if (ln.opps is not None and ln.opps >= DROP_ROLE_OPPS[pos])
+            or (ln.snap_pct is not None and ln.snap_pct >= DROP_ROLE_SNAP_PCT[pos])]
+    if not hits:
+        return ""
+    ln = max(hits, key=lambda x: (x.opps or 0.0, x.week))
+    bits = []
+    if ln.opps is not None:
+        bits.append(f"{ln.opps:.0f} opportunities")
+    if ln.snap_pct is not None:
+        bits.append(f"{ln.snap_pct:.0f}% of snaps")
+    return f"a real role in week {ln.week}: " + ", ".join(bits) + " (volume only, rule #6)"
 
 
 def market_ranks(players: Mapping[str, object] | None) -> dict[str, int]:
@@ -796,6 +826,10 @@ def build_watch(pool: Sequence[Player], *, sleeper_players: Mapping[str, Mapping
                     worth.append(f"{'ours' if ours is not None else 'Sleeper'} {value:.1f} "
                                  f"reaches your weakest eligible starter ({w.name}, "
                                  f"{w.mean:.1f})")
+                role = drop_role_reason(p.position, lines.get(normalize_id(p.gsis_id), ()),
+                                        through_week) if lines else ""
+                if role:
+                    worth.append(role)
             if worth:
                 why.append(f"{d.describe(my_roster_id)}, and " + "; ".join(worth))
             elif why:

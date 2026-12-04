@@ -64,7 +64,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from gridiron.ids import normalize_id
-from gridiron.ros import IR_MIN_GAMES
+from gridiron.ros import IDLE_FLAG_GAMES, IR_MIN_GAMES
 
 #: The positions planned, in the order shown.
 POSITIONS: tuple[str, ...] = ("TE", "K", "DEF")
@@ -158,7 +158,20 @@ def row_flags(row: Mapping[str, object]) -> tuple[str, ...]:
     rs = row.get("reserve_since")
     if not _missing(rs):
         bits.append(f"IR since wk{int(rs)}: {IR_MIN_GAMES} games 0")
+    flag = idle_flag(row)
+    if flag:
+        bits.append(flag)
     return tuple(bits)
+
+
+def idle_flag(row: Mapping[str, object]) -> str:
+    """"no game since wkN" when his team has played `IDLE_FLAG_GAMES` or more
+    games since his last stat line: his number rests on games he is no
+    longer playing. Shown, never used to re-rank."""
+    ig, lg = row.get("idle_games"), row.get("last_game")
+    if _missing(ig) or _missing(lg) or int(ig) < IDLE_FLAG_GAMES:
+        return ""
+    return f"no game since wk{int(lg)} ({int(ig)} team games missed)"
 
 
 @dataclass(frozen=True)

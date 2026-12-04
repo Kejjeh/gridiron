@@ -40,6 +40,7 @@ from gridiron.external_ranks import (AMBIGUOUS, NOT_HELD, TEAM_DIFFERS, RankRow,
                                      resolve, universe_from_record)
 from gridiron.ids import normalize_id
 from gridiron.paths import OUTPUTS
+from gridiron.streaming import idle_flag
 from gridiron.trends import FALLING, MIXED, RISING, STEADY, TOO_FEW
 
 DEFAULT_RECORD = OUTPUTS / "dashboard" / "dashboard_latest.json"
@@ -352,11 +353,26 @@ def rest_of_season(rv: Review) -> list[str]:
             f"| {pos} | " + "; ".join(f"{p.get('name')} {p.get('pos_rank')} · {_fmt(p.get('ros'))}"
                                       for p in mine) +
             " | " + ("; ".join(f"{p.get('name')} {p.get('pos_rank')} · {_fmt(p.get('ros'))}"
+                               + (f" ({idle_flag(p)})" if idle_flag(p) else "")
                                for p in fas) or "—") +
             " | " + (", ".join(f"{p.get('name')} +{_fmt(float(p['ros']) - low)}" for p in better)
                      or "none") + " |")
     return out + ["", "ROS ranks holds, drops and trades; this week's lineup and any add "
                       "still go through the page's verdicts above.", ""]
+
+
+def holes_ahead(rv: Review) -> list[str]:
+    """Starters' byes in the next weeks, each with its bench cover or none
+    (`gridiron.holes`)."""
+    from gridiron.holes import WEEKS_AHEAD, lineup_holes
+    holes, notes = lineup_holes(rv.r)
+    out = [f"## Byes ahead (next {WEEKS_AHEAD} weeks)", ""]
+    if not holes:
+        out.append("No starter of this week's best lineup has a bye ahead."
+                   if not notes else "Byes ahead UNKNOWN.")
+    out += [f"- {'**HOLE** ' if h.open else ''}{h.describe()}" for h in holes]
+    out += [f"- _{n}_" for n in notes]
+    return out + [""]
 
 
 def rankings(rv: Review, ranks: Sequence[Sequence[RankRow]]) -> list[str]:
@@ -421,7 +437,7 @@ def build_review(record: Mapping[str, object], *,
                  watch: Sequence[str] = ()) -> str:
     rv = Review(record)
     parts = (header(rv) + actions(rv) + lineup_checks(rv) + roster_usage(rv)
-             + free_agents(rv, watch) + rest_of_season(rv) + rankings(rv, ranks)
+             + free_agents(rv, watch) + holes_ahead(rv) + rest_of_season(rv) + rankings(rv, ranks)
              + sleeper_checks(rv, watch))
     if not record.get("usage"):
         parts.insert(0, "> This record carries no usage block (built before "
