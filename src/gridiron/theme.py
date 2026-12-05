@@ -52,6 +52,14 @@ NAV: tuple[tuple[str, str, str], ...] = (
     ("radar", "Free Agents", "dashboard_latest.html#free-agents"),
 )
 
+#: Sites outside this one the navigation links to, after the pages. The
+#: owner's live-game feed (Kejjeh/nfl-gamezone) answers "what is happening
+#: now"; these pages answer "what should I do". External, so the publication
+#: allowlist's relative-link check leaves it alone (owner request 2026-12-04).
+EXTERNAL_NAV: tuple[tuple[str, str], ...] = (
+    ("GameZone", "https://kejjeh.github.io/nfl-gamezone/"),
+)
+
 #: The <meta> that carries the build stamp the snapshot check compares.
 BUILD_META = "gridiron-build"
 
@@ -254,6 +262,9 @@ def nav_html(active: str) -> str:
     for key, label, href in NAV:
         cur = " aria-current=\"page\"" if key == active else ""
         out.append(f"<a href=\"{_e(href)}\"{cur}>{_e(label)}</a>")
+    for label, href in EXTERNAL_NAV:
+        out.append(f"<a href=\"{_e(href)}\" rel=\"noopener\" "
+                   f"title=\"Live play feed (another site)\">{_e(label)}</a>")
     out.append("</nav>")
     return "".join(out)
 
