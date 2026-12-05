@@ -11,7 +11,10 @@ The owner authorised publishing the repository and the personalised pages
   * the package is exactly two allowlisted pages copied byte for byte plus an
     index that opens Game Day and the home-screen manifest and icons — no JSON record, no cache, no archive, no
     credential-shaped string — and a missing page refuses the whole package
-    with nothing written, so the last good site stays up.
+    with nothing written, so the last good site stays up;
+  * the one data file (2026-12-05, #45 item 2), `gamezone.json`, holds only
+    allowlisted fields of the board record and can only be left out, never
+    refuse the pages.
 
 Workflow properties are checked on the files' TEXT, as tests/test_workflow_inputs.py
 does: pyyaml is not a dependency of this project.
@@ -183,10 +186,10 @@ def rendered(tmp_path_factory) -> Path:
 def test_the_package_is_exactly_the_allowlist_copied_verbatim(rendered, tmp_path):
     site = tmp_path / "site"
     built = pub.build_site(rendered, site)
-    assert {p.name for p in site.iterdir()} == set(pub.SITE_FILES) == set(built.files)
+    assert {p.name for p in site.iterdir()} == set(pub.SITE_FILES) | {pub.FEED_FILE} == set(built.files)
     for name in pub.REQUIRED_PAGES:
         assert (site / name).read_bytes() == (rendered / name).read_bytes(), f"{name} was altered"
-    assert not list(site.glob("*.json")) and not list(site.glob("**/*.json"))
+    assert [p.name for p in site.glob("**/*.json")] == [pub.FEED_FILE], "the feed is the only JSON"
     index = (site / pub.INDEX_PAGE).read_text("utf-8")
     assert f'content="0; url={pub.GAMEDAY_PAGE}"' in index
     assert f'href="{pub.GAMEDAY_PAGE}"' in index and f'href="{pub.BOARD_PAGE}"' in index
@@ -251,10 +254,97 @@ def test_a_stray_file_in_the_site_directory_does_not_ride_along(rendered, tmp_pa
     (site / "dashboard_latest.json").write_text("{}", "utf-8")
     (site / "old.png").write_bytes(b"\x89PNG")
     pub.build_site(rendered, site)
-    assert {p.name for p in site.iterdir()} == set(pub.SITE_FILES)
+    assert {p.name for p in site.iterdir()} == set(pub.SITE_FILES) | {pub.FEED_FILE}
     (site / "nested").mkdir()
     with pytest.raises(pub.PublicationError, match="directory"):
         pub.build_site(rendered, site)
+
+
+# ------------------------------------------------ the GameZone feed (2026-12-05)
+# Owner decision on #45 item 2 ("as long as we don't lose any accuracy"): one
+# JSON file for nfl-gamezone, holding only what the board page already shows.
+
+def _copy_render(rendered: Path, dst: Path) -> Path:
+    dst.mkdir()
+    for p in rendered.iterdir():
+        if p.is_file():
+            (dst / p.name).write_bytes(p.read_bytes())
+    return dst
+
+
+def test_the_feed_is_the_allowlisted_subset_of_the_board_record(rendered, tmp_path):
+    site = tmp_path / "site"
+    pub.build_site(rendered, site)
+    record = json.loads((rendered / pub.FEED_SOURCE).read_text("utf-8"))
+    feed = json.loads((site / pub.FEED_FILE).read_text("utf-8"))
+    assert feed["schema"] == pub.FEED_SCHEMA and feed["board"] == pub.BOARD_PAGE
+    assert {k: feed[k] for k in pub.FEED_TOP} == {k: record[k] for k in pub.FEED_TOP}
+    assert set(feed) == {"schema", "board", "sources", "actions", "ir_traps", "ir_tags_as_of",
+                         *pub.FEED_TOP}
+    # every action the page shows, in the page's order, with the page's words
+    assert [a["title"] for a in feed["actions"]] == [a["title"] for a in record["actions"]]
+    assert [a["body"] for a in feed["actions"]] == [a["body"] for a in record["actions"]]
+    assert all(set(a) == set(pub.FEED_ACTION) for a in feed["actions"])
+    assert feed["sources"] == record["sources"]
+    # nothing the allowlist does not name: no league, no roster, no model
+    text = (site / pub.FEED_FILE).read_text("utf-8")
+    for key in ("league_id", "my_roster_id", "roster", "upgrades", "radar", "shadow", "ros",
+                "matchup", "usage", "contenders"):
+        assert f'"{key}"' not in text, key
+    assert pub.verify_site(site) == []
+
+
+def test_the_feed_carries_an_ir_trap_and_only_its_fields():
+    record = {"generated": "2026-12-05T12:00:00+00:00", "season": 2026, "week": 14,
+              "phase": "pregame", "degraded": False, "league_id": "123", "sources": ["x FRESH"],
+              "actions": [], "ir_tags_as_of": "2026-12-05 11:00 UTC",
+              "ir_traps": [{"id": "9", "name": "A Back", "tag": "", "deadline": None,
+                            "locked": False, "text": "move him", "secret": 1}]}
+    feed = pub.feed_from_record(record)
+    assert feed["ir_traps"] == [{"id": "9", "name": "A Back", "tag": "", "deadline": None,
+                                 "locked": False, "text": "move him"}]
+    assert "league_id" not in feed and feed["week"] == 14
+
+
+@pytest.mark.parametrize("record", [None, [], {"week": 14, "actions": [], "ir_traps": []},
+                                    {"generated": "t", "week": "14", "actions": [], "ir_traps": []},
+                                    {"generated": "t", "week": 14, "ir_traps": []}])
+def test_a_record_that_cannot_say_when_or_what_is_refused(record):
+    with pytest.raises(ValueError):
+        pub.feed_from_record(record)
+
+
+@pytest.mark.parametrize("damage", ["missing", "not json", "no week", "forbidden"])
+def test_a_bad_record_leaves_the_feed_out_and_never_costs_the_pages(rendered, tmp_path, damage):
+    src = _copy_render(rendered, tmp_path / "src")
+    rec = src / pub.FEED_SOURCE
+    if damage == "missing":
+        rec.unlink()
+    elif damage == "not json":
+        rec.write_text("{", "utf-8")
+    elif damage == "no week":
+        d = json.loads(rec.read_text("utf-8")); d.pop("week"); rec.write_text(json.dumps(d), "utf-8")
+    else:
+        d = json.loads(rec.read_text("utf-8"))
+        d["sources"] = list(d["sources"]) + ["see data/research/cache for details"]
+        rec.write_text(json.dumps(d), "utf-8")
+    site = tmp_path / "site"
+    built = pub.build_site(src, site)
+    assert {p.name for p in site.iterdir()} == set(pub.SITE_FILES)
+    assert pub.FEED_FILE not in built.files
+    assert len(built.notes) == 1 and built.notes[0].startswith(f"{pub.FEED_FILE} left out")
+    assert pub.verify_site(site) == []
+
+
+def test_verify_site_rejects_a_feed_outside_its_schema(rendered, tmp_path):
+    site = tmp_path / "site"
+    pub.build_site(rendered, site)
+    feed = json.loads((site / pub.FEED_FILE).read_text("utf-8"))
+    feed["league_id"] = "123"
+    (site / pub.FEED_FILE).write_text(json.dumps(feed), "utf-8")
+    assert any("outside the allowlist" in p for p in pub.verify_site(site))
+    (site / pub.FEED_FILE).write_text("[]", "utf-8")
+    assert any("not a gridiron.gamezone/1 feed" in p for p in pub.verify_site(site))
 
 
 # ------------------------------------------- home-screen app (2026-11-20)

@@ -5,7 +5,10 @@
 
 `build` copies `gameday_latest.html` and `dashboard_latest.html` from the
 render directory into `--out`, byte for byte, writes `index.html` (a redirect
-to Game Day), copies the committed home-screen manifest and icons, and exits 1 WITHOUT writing anything when either page is
+to Game Day), copies the committed home-screen manifest and icons, adds
+`gamezone.json` (an allowlisted subset of the board record, for nfl-gamezone;
+left out with a printed note when it cannot be built cleanly, never a
+refusal), and exits 1 WITHOUT writing anything when either page is
 missing or when any page carries a forbidden string. The allowlist, the scan
 and the reasons live in `gridiron.publication`; this file is the command
 line around it. In the workflow a non-zero exit here means no Pages artifact
