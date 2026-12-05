@@ -1357,6 +1357,53 @@ def _coverage_after(roster: Sequence[Player], u) -> str:
     return "; ".join(bits)
 
 
+def _not_playing(p: Player) -> str:
+    """Why this player scores 0 this week regardless of the lineup ("" when
+    he plays): a bye (no kickoff and a BYE lock note), a withheld
+    projection, or a projection of 0 or less."""
+    if p.kickoff is None and "BYE" in (p.lock_note or ""):
+        return "is on bye this week"
+    if p.projection.is_withheld:
+        return "is projected 0 (" + "; ".join(p.projection.reasons) + ")"
+    if p.value is not None and p.value <= 0:
+        return f"is projected {_num(p.value, 2)}"
+    return ""
+
+
+def _empty_slot_no_player(slot: str, filler: Player, board: WaiverBoard, status: str,
+                          why: tuple[str, ...], verify: tuple[str, ...], seen: str,
+                          now: datetime) -> Action:
+    """An empty slot that no roster player can score in this week."""
+    add = next((u for u in board.upgrades if u.slot == slot), None)
+    reason = f"{filler.name} {_not_playing(filler)}, so starting him still scores 0."
+    if add is not None:
+        a = add.add
+        tail = (f" Only an add fills {slot}: the board's best is {a.name} ({a.position} "
+                f"{a.team}, {_num(a.value, 2)} pts) — see its card for the drop and "
+                f"the check before you claim.")
+        deadline, note = _deadline_for([a], now)
+    else:
+        deadline, note = None, "no roster move fills this slot"
+        tail = (f" And no free agent on the board fills {slot} this week, so the slot "
+                f"scores 0 unless Sleeper shows someone the board did not.")
+    return Action(
+        "empty_slot", status, _urgency(deadline, now),
+        f"{slot} is EMPTY — and nobody on your roster plays {slot} this week",
+        reason + tail, deadline, note,
+        "no other legal body for this slot on the roster",
+        neutral_headline=f"{slot} was EMPTY in the last snapshot",
+        neutral_detail=(f"{slot} held no player {seen}, and an unfilled slot scores 0. "
+                        + reason + tail),
+        evidence=("an unfilled slot scores nothing; this is not a projection question",),
+        withheld_reasons=why, verify=verify,
+        player_ids=(add.add.sleeper_id,) if add is not None else (), slot=slot,
+        why_now=note,
+        benefit=(f"an empty {slot} scores 0; {add.add.name} projects "
+                 f"{_num(add.add.value, 2)}" if add is not None else f"an empty {slot} scores 0"),
+        cost="see the add's card" if add is not None else "nothing can be done on the roster",
+        names=(add.add.name,) if add is not None else (filler.name,))
+
+
 def build_actions(*, plan: LineupPlan, board: WaiverBoard, gate: ActionGate,
                   now: datetime, slots: Sequence[str],
                   snapshot_as_of: str, roster: Sequence[Player] = ()) -> tuple[Action, ...]:
@@ -1393,6 +1440,12 @@ def build_actions(*, plan: LineupPlan, board: WaiverBoard, gate: ActionGate,
     # 1. Empty starting slots and starters who are not playing.
     for i, cur in enumerate(plan.current):
         best = plan.best[i] if i < len(plan.best) else None
+        if cur is None and best is not None and _not_playing(best):
+            # 2026-12-04: "Fill it with <a kicker on bye> (0.00 pts)" still
+            # scores 0. Say nobody plays the slot and name the add that does.
+            out.append(_empty_slot_no_player(slots[i], best, board, l_status, l_why,
+                                             l_verify, seen, now))
+            continue
         if cur is None:
             deadline, note = _deadline_for([best], now)
             who = (f"{best.name} ({best.position}, {_num(best.value, 2)} pts)"
