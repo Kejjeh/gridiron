@@ -75,6 +75,8 @@ idea and result: `docs/research/blocks/RESULTS.md` (generated:
   2. RB-13 and TE-10 live check: weeks 9 and 10 (`P7_LIVE.md`, pre-registered
      before week 9). Score it after week 10 is final; a serving decision is a
      DECISIONS row, compared against refitting the page's sd.
+     **Not run (2026-12-05):** its frozen tables are lost; see `P7_LIVE.md`
+     Result and issue #45 item 6.
   2b. Kalshi prop history (owner's own Kalshi trading only; PRIVATE):
      `scripts/ingest/kalshi_props.py fetch`, run on the owner's machine (a
      cloud container's cache is lost when it is reclaimed). Anonymous access
