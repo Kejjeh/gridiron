@@ -69,3 +69,15 @@ nominal share.
   2026 season.
 
 ## Result
+
+**Not run; owner re-check pending (2026-12-05):** the frozen 2019-2025
+tables this check requires (digest `42693a4a57591b37`, recorded in
+`results/RB-13-2026.json` and `results/TE-10-2026.json`) were built in a
+cloud session's research cache on 2026-11-02. That cache is gone. They are
+not on the owner's PC (`data/research/cache/tables/` has no `seasons/` or
+`kdef/`), and not in the repo's Actions caches. The 2026 holdout tables are
+gone too. One local worktree holds 2019-2025 tables rebuilt on 2026-11-29;
+their digest is `b8f7ca5c6e802337`, not the frozen one, which shows a
+rebuild does not reproduce them (the digest hashes raw parquet bytes). The
+Procedure forbids rebuilding the frozen tables, so the check refuses. No week-9 or week-10
+number was computed. Tracked in issue #45 (item 6).
