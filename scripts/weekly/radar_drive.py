@@ -56,6 +56,8 @@ import subprocess
 import threading
 from pathlib import Path
 
+from gridiron.theme import EXTERNAL_NAV
+
 PREFIX = "/gridiron/"
 PAGE = "dashboard_latest.html"
 
@@ -369,8 +371,13 @@ def verdict(result: dict) -> list[str]:
     if fit.get("overflow", 1) > 0 or fit.get("clientWidth", 0) > 375:
         bad.append(f"the board overflows at 375px: {fit}")
     nav = result.get("nav") or []
-    if [n[0] for n in nav] != ["Game Day", "Board", "Free Agents"] or nav[1][2] != "page":
-        bad.append(f"navigation is not the three pages with Board current: {nav}")
+    # the three pages, then the external links (gridiron.theme.EXTERNAL_NAV),
+    # never current
+    want = ["Game Day", "Board", "Free Agents"] + [label for label, _ in EXTERNAL_NAV]
+    if ([n[0] for n in nav] != want or nav[1][2] != "page"
+            or any(n[2] for n in nav[3:])):
+        bad.append(f"navigation is not the three pages with Board current, then "
+                   f"the external links: {nav}")
     init = _step(result, "initial")
     if not init.get("timer") or init.get("nextMs") != 600000:
         bad.append(f"no single timer armed after load: {init}")
