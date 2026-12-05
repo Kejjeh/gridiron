@@ -73,7 +73,9 @@ name: Weekly dashboard artifact
 #
 # Publishing. `pages_site.py build` copies exactly two pages, byte for byte,
 # into .site/ with an index that opens Game Day, adds the committed
-# home-screen manifest and icons, and refuses (exit 1, nothing
+# home-screen manifest and icons, plus `gamezone.json` (an allowlisted
+# subset of the board record for nfl-gamezone, left out - never a refusal -
+# when it cannot be built cleanly), and refuses (exit 1, nothing
 # written) when either page is missing or carries a forbidden string. Only
 # that directory is uploaded as the Pages artifact, only when the package
 # step succeeded, and only the `publish` job below holds the permissions to

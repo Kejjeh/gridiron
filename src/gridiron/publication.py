@@ -3,9 +3,10 @@
 The owner authorised publishing the repository AND the personalised pages
 (2026-09-21, docs/DECISIONS.md). That authorisation covers two rendered HTML
 files and, since the owner asked for a home-screen app (2026-11-20), a web
-app manifest and its icons: committed static files with no data in them.
-Nothing else, so the boundary is an allowlist of exact filenames
-rather than a glob: a JSON decision record, a cache file, an archive file or
+app manifest and its icons: committed static files with no data in them;
+and, since 2026-12-05, one small JSON feed built from an allowlist of the
+board's fields (below). Nothing else, so the boundary is an allowlist of
+exact filenames rather than a glob: the JSON decision record itself, a cache file, an archive file or
 a stray screenshot next to the pages is refused by name, never uploaded by
 accident. Credentials were never in the render path (rule #9) and the scan
 below is the tripwire that says so on every build.
@@ -21,6 +22,14 @@ tests/test_publication.py:
   * Bytes are copied verbatim. The pages carry their own "generated" stamp
     and every input's as-of; the packager never touches them, so nothing is
     restamped to look fresher than the build that made it.
+  * One data file, optional. The owner allowed one JSON file for
+    nfl-gamezone (2026-12-05, issue #45 item 2): `gamezone.json`, built by
+    `feed_from_record` from the board's own record through a field allowlist
+    - only what the board page already shows (the Action Desk, the IR-slot
+    trap, the inputs' as-of lines) and never the league id, the roster or any
+    model internals. It is optional in both directions: a missing, unreadable
+    or forbidden-string record leaves it out and says why, and the two pages
+    still deploy. It can never cost the site.
   * The root opens Game Day. `index.html` is a small redirect page (with a
     plain link for a browser that will not follow a meta refresh) to
     `gameday_latest.html`; the two pages already link to each other by
@@ -28,6 +37,7 @@ tests/test_publication.py:
 """
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -48,9 +58,25 @@ ASSETS_DIR = Path(__file__).resolve().parent / "site_assets"
 STATIC_FILES: tuple[str, ...] = ("app.webmanifest", "icon-192.png", "icon-512.png",
                                  "apple-touch-icon.png")
 
-#: Everything a finished site directory may hold. A test asserts the built
-#: directory equals this set exactly.
+#: Everything a finished site directory must hold. A test asserts the built
+#: directory equals this set exactly (plus the feed when it was built).
 SITE_FILES: frozenset[str] = frozenset((INDEX_PAGE, *REQUIRED_PAGES, *STATIC_FILES))
+
+#: The one data file (see the module docstring), read from the board record
+#: the renderer writes beside the page. Optional: never required, never a
+#: reason to refuse the site.
+FEED_FILE = "gamezone.json"
+FEED_SOURCE = "dashboard_latest.json"
+FEED_SCHEMA = "gridiron.gamezone/1"
+OPTIONAL_FILES: frozenset[str] = frozenset((FEED_FILE,))
+
+#: The feed's fields, by name. Anything not listed here is not published,
+#: however the record grows: the allowlist is the boundary, not a filter of
+#: known-bad keys.
+FEED_TOP: tuple[str, ...] = ("generated", "season", "week", "phase", "degraded")
+FEED_ACTION: tuple[str, ...] = ("kind", "status", "urgency", "title", "body", "deadline",
+                                "deadline_note", "player_ids", "slot")
+FEED_IR_TRAP: tuple[str, ...] = ("id", "name", "tag", "deadline", "locked", "text")
 
 #: Strings that must not appear in any published byte. The first group is
 #: the credential surface (rule #9: every secret is a GRIDIRON_-prefixed
@@ -91,9 +117,58 @@ class SiteBuild:
     site: Path
     files: tuple[str, ...]
     sizes: dict[str, int] = field(default_factory=dict)
+    notes: tuple[str, ...] = ()
 
     def lines(self) -> list[str]:
-        return [f"{name}  {self.sizes[name]} bytes" for name in self.files]
+        return ([f"{name}  {self.sizes[name]} bytes" for name in self.files]
+                + [f"note: {n}" for n in self.notes])
+
+
+def _pick(row: object, keys: tuple[str, ...]) -> dict:
+    if not isinstance(row, dict):
+        raise ValueError(f"expected an object, got {type(row).__name__}")
+    return {k: row.get(k) for k in keys}
+
+
+def feed_from_record(record: object) -> dict:
+    """The public feed for nfl-gamezone, from the board's record.
+
+    Only the allowlisted fields, so nothing reaches the site that the board
+    page does not already show. A record without `generated` or `week` is
+    refused (ValueError): a feed that cannot say when and for which week it
+    was built must not be read as current.
+    """
+    if not isinstance(record, dict):
+        raise ValueError("record is not an object")
+    if not record.get("generated") or not isinstance(record.get("week"), int):
+        raise ValueError("record has no generated time or week")
+    actions = record.get("actions")
+    traps = record.get("ir_traps")
+    sources = record.get("sources")
+    if not isinstance(actions, list) or not isinstance(traps, list):
+        raise ValueError("record has no actions or ir_traps list")
+    feed = {"schema": FEED_SCHEMA, **_pick(record, FEED_TOP), "board": BOARD_PAGE,
+            "sources": [str(s) for s in sources] if isinstance(sources, list) else None,
+            "actions": [_pick(a, FEED_ACTION) for a in actions],
+            "ir_traps": [_pick(t, FEED_IR_TRAP) for t in traps],
+            "ir_tags_as_of": record.get("ir_tags_as_of")}
+    return feed
+
+
+def _feed_bytes(source: Path) -> tuple[bytes | None, str | None]:
+    """(bytes, None) when the feed can be published, else (None, why not)."""
+    path = source / FEED_SOURCE
+    if not path.is_file():
+        return None, f"{FEED_FILE} left out: no {FEED_SOURCE} beside the pages"
+    try:
+        feed = feed_from_record(json.loads(path.read_text("utf-8")))
+    except (ValueError, json.JSONDecodeError) as e:
+        return None, f"{FEED_FILE} left out: {e}"
+    data = (json.dumps(feed, ensure_ascii=False, indent=1) + "\n").encode("utf-8")
+    hits = scan_bytes(FEED_FILE, data)
+    if hits:
+        return None, f"{FEED_FILE} left out: " + "; ".join(hits)
+    return data, None
 
 
 def _check_pages(source: Path) -> list[str]:
@@ -166,6 +241,14 @@ def build_site(source: Path, site: Path) -> SiteBuild:
         hits.extend(_links_resolve(name, data))
     if hits:
         raise PublicationError("refusing to package: " + "; ".join(hits))
+    # The feed is checked after the pages and can only be left out, never
+    # refuse them: the site is what the owner reads on the phone.
+    notes: list[str] = []
+    feed, why = _feed_bytes(source)
+    if feed is not None:
+        payload[FEED_FILE] = feed
+    else:
+        notes.append(str(why))
 
     if site.exists():
         for child in site.iterdir():
@@ -176,7 +259,8 @@ def build_site(source: Path, site: Path) -> SiteBuild:
     for name, data in payload.items():
         (site / name).write_bytes(data)
     files = tuple(sorted(payload))
-    return SiteBuild(site=site, files=files, sizes={n: len(payload[n]) for n in files})
+    return SiteBuild(site=site, files=files, sizes={n: len(payload[n]) for n in files},
+                     notes=tuple(notes))
 
 
 def verify_site(site: Path) -> list[str]:
@@ -186,7 +270,7 @@ def verify_site(site: Path) -> list[str]:
     if not site.is_dir():
         return [f"no site directory at {site}"]
     names = {p.name for p in site.iterdir()}
-    extra, missing = names - SITE_FILES, SITE_FILES - names
+    extra, missing = names - SITE_FILES - OPTIONAL_FILES, SITE_FILES - names
     if extra:
         problems.append(f"files outside the allowlist: {sorted(extra)}")
     if missing:
@@ -195,4 +279,19 @@ def verify_site(site: Path) -> list[str]:
         data = (site / name).read_bytes()
         problems.extend(scan_bytes(name, data))
         problems.extend(_links_resolve(name, data))
+    if FEED_FILE in names:
+        data = (site / FEED_FILE).read_bytes()
+        problems.extend(scan_bytes(FEED_FILE, data))
+        try:
+            feed = json.loads(data)
+            if not isinstance(feed, dict) or feed.get("schema") != FEED_SCHEMA:
+                problems.append(f"{FEED_FILE}: not a {FEED_SCHEMA} feed")
+            else:
+                allowed = {"schema", "board", "sources", "actions", "ir_traps", "ir_tags_as_of",
+                           *FEED_TOP}
+                if set(feed) - allowed:
+                    problems.append(f"{FEED_FILE}: fields outside the allowlist: "
+                                    f"{sorted(set(feed) - allowed)}")
+        except json.JSONDecodeError:
+            problems.append(f"{FEED_FILE}: not JSON")
     return problems
