@@ -1,4 +1,4 @@
-# Career history: does it improve the page's number? (2026-12-06, in progress)
+# Career history: does it improve the page's number? (2026-12-06)
 
 **Question (Josh, 2026-12-06).** How much do the projections weigh a player's
 career and earlier seasons, and would more long-term data improve accuracy?
@@ -50,3 +50,27 @@ reports in the run summary and an artifact and never writes the model.
 **Bar to propose serving a block:** its stack beats the plain stack on
 pairwise AND MAE in every fold 2019-2025, and does not lose on the live
 season. Serving it is then the owner's decision.
+
+## Result with Sleeper in the stack (Actions run 47593270837, 2026-12-06)
+
+Shipped universe: weeks >= 4, Sleeper >= 5, season-fold CV 2019-2025.
+
+| | pairwise (mean) | MAE (mean) | pairwise folds won |
+|---|---|---|---|
+| Sleeper alone | 64.61% | 3.970 | |
+| stack, plain | 64.53% | 3.995 | |
+| stack + last season | 64.54% | 3.994 | 4/7 |
+| stack + three seasons | 64.55% | 3.992 | 6/7 |
+| stack + everything | 64.62% | 3.993 | 6/7 |
+| adv plain / + everything | 63.45% / 63.82% | 4.098 / 4.078 | 7/7 |
+
+Live 2026 (weeks 4-13, 32,777 pairs): stack plain 65.50% / 3.831, stack +
+everything 65.37% / 3.826, stack + three seasons 65.51% / 3.826.
+
+**Verdict: no change.** History lifts the model alone by about 0.4 points of
+start/sit accuracy, but once Sleeper's projection is in the mix almost all of
+it is already there: +0.09 points at best, no block wins every fold, and on
+2026 the full block is slightly worse on pairwise. Sleeper's number is where
+the career information comes from, and it already carries it. The weekly run
+keeps checking as 2026 weeks land; revisit only if a block starts winning the
+live season on both metrics.
