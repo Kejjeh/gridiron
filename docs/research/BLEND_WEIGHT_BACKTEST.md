@@ -28,5 +28,5 @@ projected player, the served stack orders better than Sleeper (65.67% against
 65.54%) with a smaller error. A smaller shrink is a tie (differences under 0.01
 points of pairwise) and clears the bar in no fold set. The ledger's 59.2/58.4
 gap is on the board's own shoot-out set, about 2,200 pairs over weeks 4-11
-against 32,777 here, where 0.8 points is within noise (Sleeper won 5 of 8
+against 32,777 here, where 0.8 points is within noise (Sleeper won 6 of 8
 weeks). Re-run by hand (workflow_dispatch) if the ledger gap grows.
