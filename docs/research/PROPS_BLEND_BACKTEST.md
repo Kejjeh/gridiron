@@ -4,13 +4,11 @@
 the served stack on start/sit ordering AND error in every season tested
 (2024, 2025, 2026 live), at every weight tried.** The props projection on its
 own ties Sleeper and the stack in 2026 and wins in 2024-25; the gain comes from
-combining them. Nothing is served from this: putting props into the page is the
-owner's decision (`sop-owner-decision`), and the data source has to be one this
-repository may use (PROPS_COLLECTOR.md decision 4), which the test source is not.
+combining them. Served from the week-15 board by owner decision (see the end).
 
 ## What was tested
 
-The owner asked how gridiron compares to VegasLytics, a free site whose weekly
+The owner asked how gridiron compares to a free site whose weekly
 projections are medians built from consensus player props: anytime-TD price
 (Poisson rate x 6), yardage lines (a log-normal median from the line and its
 price), and receptions, pass TDs and interceptions (the Poisson rate implied by
@@ -45,7 +43,7 @@ Only the rows props cover (5,211 rows, 103,701 pairs), the systems alone:
 |---|---|---|---|---|---|
 | served stack | 62.87% | 5.379 | 61.94 | 63.06 | 63.72 |
 | Sleeper | 62.84% | 5.424 | 61.92 | 63.01 | 63.73 |
-| props (VegasLytics) | 63.40% | 5.349 | 62.42 | 63.92 | 63.83 |
+| props alone | 63.40% | 5.349 | 62.42 | 63.92 | 63.83 |
 | b0.25 | 63.25% | 5.342 | 62.26 | 63.60 | 63.93 |
 
 For scale: the stack's edge over Sleeper alone is about 0.1 point of pairwise;
@@ -63,8 +61,22 @@ b0.25 adds 0.3.
   so w should be fixed in advance (0.25 is the conservative choice).
 - 2024 covers weeks 4-18 only; three seasons is a small set of folds.
 
-## Decision needed (owner)
+## On the number the page serves (mean scale)
 
-Serving props needs a sanctioned feed: gridiron's own `market_v1` (The Odds
-API, collected 90-150 min before each kickoff since 2026 week 9) is the
-candidate. Rerun this script on `market_v1` before serving it.
+The page serves the stack on the MEAN scale (STACK_SERVING.md), not through
+its median line. The same 0.25 blend on that number, same rows:
+
+| system | start/sit | MAE | 2024 pw / MAE | 2025 pw / MAE | 2026 pw / MAE | weeks better (pw, of 41) |
+|---|---|---|---|---|---|---|
+| served stack (mean scale) | 65.12% | 5.219 | 64.49 / 5.220 | 65.43 / 5.263 | 65.64 / 5.149 | |
+| 0.75 x stack + 0.25 x props | **65.36%** | **5.197** | 64.67 / 5.206 | 65.77 / 5.236 | 65.82 / 5.123 | 29 |
+
+Better on both measures in every season.
+
+## Decision (owner, 2026-12-13)
+
+Served from the week-15 board as `props_blend_v1` (`gridiron.propsfeed`),
+lifting the week-14 freeze for this change and making one named exception to
+"sanctioned APIs only": see docs/DECISIONS.md. The props are read at build
+time from public snapshot files and never committed; a missing or stale feed
+means the stack alone.

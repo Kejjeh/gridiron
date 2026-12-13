@@ -27,7 +27,7 @@ BASELINE = "usage_prior x positional_efficiency x line_multiplier"
 
 #: Signals layered on the baseline.
 FEATS: tuple[str, ...] = ("advanced_v1", "advanced_v1_k", "advanced_v1_def", "ros_v1",
-                          "role_change_v1", "stack_v1")
+                          "role_change_v1", "stack_v1", "props_blend_v1")
 
 #: feature name -> {"evidence": path, "weeks": (lo, hi), "mae_delta": float}
 VALIDATED: dict[str, dict] = {
@@ -114,6 +114,18 @@ VALIDATED: dict[str, dict] = {
         "script": "scripts/research/stack_vs_page.py",
         "season": (2019, 2025), "weeks": (4, 18),
         "mae_delta": -0.122, "pairwise_delta": 0.0123,
+    },
+    # gridiron.propsfeed: 0.75 x the served stack (mean scale) + 0.25 x a
+    # consensus player-props projection, where props cover the player. Held
+    # out by season, weight fixed before the test: better than the served
+    # mean-scale stack on start/sit AND MAE in 2024 (wk 4-18), 2025 and 2026
+    # (wk 4-13), 157,222 pairs among Sleeper >= 5. Served from the week-15
+    # board by owner decision 2026-12-13 (docs/DECISIONS.md).
+    "props_blend_v1": {
+        "evidence": "docs/research/PROPS_BLEND_BACKTEST.md",
+        "script": "scripts/research/props_blend_backtest.py",
+        "season": (2024, 2026), "weeks": (4, 18),
+        "mae_delta": -0.022, "pairwise_delta": 0.0024,
     },
 }
 
