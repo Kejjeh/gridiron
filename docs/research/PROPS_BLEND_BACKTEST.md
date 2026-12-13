@@ -1,0 +1,70 @@
+# Does a props-derived projection improve the served stack? Yes, it clears the bar. (2026-12-13)
+
+**Short answer: blending a player-props projection into the served stack beats
+the served stack on start/sit ordering AND error in every season tested
+(2024, 2025, 2026 live), at every weight tried.** The props projection on its
+own ties Sleeper and the stack in 2026 and wins in 2024-25; the gain comes from
+combining them. Nothing is served from this: putting props into the page is the
+owner's decision (`sop-owner-decision`), and the data source has to be one this
+repository may use (PROPS_COLLECTOR.md decision 4), which the test source is not.
+
+## What was tested
+
+The owner asked how gridiron compares to VegasLytics, a free site whose weekly
+projections are medians built from consensus player props: anytime-TD price
+(Poisson rate x 6), yardage lines (a log-normal median from the line and its
+price), and receptions, pass TDs and interceptions (the Poisson rate implied by
+the over price). Its numbers were rebuilt privately for 2024 week 4 to 2026
+week 13 from its public odds snapshots (matched the site to the cent on the
+weeks checked), rescored to this league (interceptions -1) and joined to
+nflverse on a FantasyPros -> gsis id crosswalk (6,527 of 6,533 player-weeks).
+**The numbers are not in this repository** (no licence to republish them);
+`scripts/research/props_blend_backtest.py --props-csv PATH --live 2026` reruns
+the test on any props CSV of the same shape, gridiron's own `market_v1` included.
+
+The served stack is rebuilt exactly as in BLEND_WEIGHT_BACKTEST.md, out of
+fold for each test season. Candidates fixed in advance, nothing fitted on test
+data: `b<w>` = (1 - w) x served + w x props where props exist, else served.
+Weeks >= 4, pairs within season, week and position among Sleeper >= 5.
+Bar: better than served on pairwise AND MAE in every season.
+
+## Results
+
+All player-weeks (6,671 rows, 157,222 pairs; props cover 78% of rows):
+
+| system | start/sit | MAE | 2024 pw / MAE | 2025 pw / MAE | 2026 pw / MAE | weeks better (pw / MAE, of 41) | pw gain, 95% CI over weeks |
+|---|---|---|---|---|---|---|---|
+| served stack | 65.12% | 5.148 | 64.49 / 5.263 | 65.43 / 5.095 | 65.64 / 5.058 | | |
+| b0.1 | 65.25% | 5.135 | 64.60 / 5.238 | 65.60 / 5.088 | 65.76 / 5.050 | 31 / 35 | +0.13 pp [0.08, 0.18] |
+| b0.25 | 65.42% | 5.119 | 64.73 / 5.209 | 65.86 / 5.082 | 65.83 / 5.042 | 28 / 34 | +0.30 pp [0.19, 0.41] |
+| b0.5 | **65.54%** | **5.106** | 64.86 / 5.179 | 66.01 / 5.079 | 65.88 / 5.036 | 27 / 30 | +0.41 pp [0.23, 0.59] |
+
+Only the rows props cover (5,211 rows, 103,701 pairs), the systems alone:
+
+| system | start/sit | MAE | 2024 | 2025 | 2026 |
+|---|---|---|---|---|---|
+| served stack | 62.87% | 5.379 | 61.94 | 63.06 | 63.72 |
+| Sleeper | 62.84% | 5.424 | 61.92 | 63.01 | 63.73 |
+| props (VegasLytics) | 63.40% | 5.349 | 62.42 | 63.92 | 63.83 |
+| b0.25 | 63.25% | 5.342 | 62.26 | 63.60 | 63.93 |
+
+For scale: the stack's edge over Sleeper alone is about 0.1 point of pairwise;
+b0.25 adds 0.3.
+
+## Caveats
+
+- **Timing.** The props are the last pre-kickoff consensus (snapshots every ~3
+  hours; post-game lines were checked and are no closer to the result than the
+  Wednesday ones, so nothing leaks). On Wednesday's snapshot alone, props cover
+  fewer players (2,191 rows) and the blend's gain halves (+0.14 pp pairwise,
+  MAE better in 2024 and 2026, worse in 2025). The gain needs props taken close
+  to kickoff, which the board's game-day rebuilds can use.
+- Weights were chosen before the run and not tuned; 0.5 did best of the three,
+  so w should be fixed in advance (0.25 is the conservative choice).
+- 2024 covers weeks 4-18 only; three seasons is a small set of folds.
+
+## Decision needed (owner)
+
+Serving props needs a sanctioned feed: gridiron's own `market_v1` (The Odds
+API, collected 90-150 min before each kickoff since 2026 week 9) is the
+candidate. Rerun this script on `market_v1` before serving it.
