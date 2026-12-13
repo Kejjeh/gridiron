@@ -27,7 +27,7 @@ from pathlib import Path
 import pandas as pd
 
 from gridiron import ingest as ing
-from gridiron import props
+from gridiron import props, propsfeed
 from gridiron import ros
 from gridiron.dashboard import build_dashboard
 from gridiron.freshness import WeekContext
@@ -318,6 +318,10 @@ def main(argv: list[str] | None = None) -> int:
         # scores and who is on an NFL reserve list. Neither feeds a projection.
         prior_weekly=(adv_inputs or {}).get("prior_weekly"),
         market=market,
+        # The consensus player-props feed the page blends into the stack
+        # (gridiron.propsfeed; owner decision 2026-12-13). Missing or stale:
+        # the stack alone, said in the model status.
+        props_feed=propsfeed.read_feed(directory, season=state_season, week=report_week),
         **watch_reserve(adv_inputs, report_week, now))
 
     # The report card: every graded week of the season, from the ledger the

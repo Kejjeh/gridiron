@@ -76,6 +76,7 @@ from gridiron.notable import (ALERT_HOURS, MARKET_CAP, NOTABLE_CAP, WORK_CAP, Fr
                               prior_lines)
 from gridiron.radar import RadarChanges, diff_radar, move_deadline, radar_record
 from gridiron.props import MarketWeek, market_block, season_rates
+from gridiron import propsfeed
 from gridiron.scoring import ScoringCoverage
 from gridiron.models.advanced import (FEED_MIN_PER_POSITION, NAME as ADVANCED_NAME,
                                       POSITIONS as SKILL_POSITIONS, STACK_NAME,
@@ -359,6 +360,9 @@ ADVANCED_LABEL = ("ADVANCED v1 (baseline + advanced stats) — beat the baseline
 STACK_LABEL = ("STACK v1 (advanced_v1 + Sleeper's pre-kickoff projection, mean scale) — "
                "ahead of advanced alone on start/sit AND error in every held-out season "
                "2019-2025, rule #5")
+PROPS_LABEL = ("STACK v1 + PLAYER PROPS (75% stack, 25% consensus player-props projection) — "
+               "ahead of the stack alone on start/sit AND error in 2024, 2025 and 2026, "
+               "rule #5; owner decision 2026-12-13")
 #: Marker on a projection abstained because a fresh Sleeper feed omits him.
 FEED_ABSENT = "missing from Sleeper's pre-kickoff projections"
 
@@ -558,13 +562,16 @@ def build_dashboard(*, context: WeekContext, sources: Sequence[SourceFreshness],
                     prior_weekly: pd.DataFrame | None = None,
                     nfl_reserve: set[str] | None = None,
                     nfl_reserve_week: int | None = None,
-                    market: MarketWeek | None = None) -> Dashboard:
+                    market: MarketWeek | None = None,
+                    props_feed: Mapping[str, object] | None = None) -> Dashboard:
     """`prior_weekly` is last season's regular-season box scores and
     `nfl_reserve` the gsis ids on an NFL reserve list as of the
     `nfl_reserve_week` weekly roster (None: unknown); both feed only the
     free-agent watch (`gridiron.notable`), never a projection. `market` is
     this week's derived prop-market file (`gridiron.props.MarketWeek`); it
-    feeds only the record-only `market_v1` contender, never the page."""
+    feeds only the record-only `market_v1` contender, never the page.
+    `props_feed` (`gridiron.propsfeed.read_feed`) is the consensus player-props
+    projection the page blends into the stack (owner decision 2026-12-13)."""
     week = context.report_week
     rosters = list(snapshot.get("rosters") or [])
     league = snapshot.get("league") or {}
@@ -612,6 +619,13 @@ def build_dashboard(*, context: WeekContext, sources: Sequence[SourceFreshness],
         outside = shadow_number(shadow, sid, kickoff, now) if pos in SKILL_POSITIONS else None
         if outside is not None:
             st = advanced.stacked_mean(gid, pos, baseline, ppg, outside)
+            pn = propsfeed.props_number(props_feed, gid, now) if st is not None else None
+            if st is not None and pn is not None:
+                return dataclass_replace(
+                    proj, mean=round(propsfeed.blend(st, pn), 3), label=PROPS_LABEL,
+                    inputs={**inputs, "sleeper_mean": outside, "system": STACK_NAME,
+                            "stack_mean": st, "props_mean": pn,
+                            "props_blend": propsfeed.NAME})
             if st is not None:
                 return dataclass_replace(
                     proj, mean=st, label=STACK_LABEL,
@@ -949,7 +963,12 @@ def build_dashboard(*, context: WeekContext, sources: Sequence[SourceFreshness],
                                                 gsis_of=crosswalk.gsis, week=week, now=now,
                                                 byes=byes, kicks=this_kicks),
                      model_status=((advanced.status
-                                    + stack_serving_note((*roster, *pool), shadow, now))
+                                    + stack_serving_note((*roster, *pool), shadow, now)
+                                    + propsfeed.status_note(
+                                        props_feed,
+                                        sum(1 for p in (*roster, *pool)
+                                            if p.projection.inputs.get("props_blend")),
+                                        now))
                                    if advanced is not None and advanced.active
                                    else BASELINE_LABEL + (f" ({advanced.status})"
                                                           if advanced is not None else "")),

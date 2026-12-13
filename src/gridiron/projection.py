@@ -323,6 +323,13 @@ class Projection:
         tail = f" | caveats: {'; '.join(self.reasons)}" if self.reasons else ""
         base = self.inputs.get("baseline_mean")
         adv, outside = self.inputs.get("adv_mean"), self.inputs.get("sleeper_mean")
+        props, stack = self.inputs.get("props_mean"), self.inputs.get("stack_mean")
+        if base is not None and adv is not None and outside is not None \
+                and props is not None and stack is not None:
+            return (" + ".join(parts) + f" = {base:.2f} baseline -> {adv:.2f} with "
+                    f"advanced stats -> {stack:.2f} stacked with Sleeper's {outside:.2f} "
+                    f"-> {self.mean:.2f} blended with player props' {props:.2f} "
+                    f"± {self.sd:.2f}{tail}")
         if base is not None and adv is not None and outside is not None:
             return (" + ".join(parts) + f" = {base:.2f} baseline -> {adv:.2f} with "
                     f"advanced stats -> {self.mean:.2f} stacked with Sleeper's "

@@ -43,7 +43,7 @@ from gridiron import grading
 from gridiron.freshness import CADENCES
 from gridiron.ids import CROSSWALK_URL
 from gridiron import livesync as ls
-from gridiron import shadow
+from gridiron import propsfeed, shadow
 from gridiron.models import advanced as adv_model
 from gridiron.league_config import SEASON_YEAR
 from gridiron.paths import ensure_dirs
@@ -317,6 +317,39 @@ def pull_shadow(manifest: ing.Manifest, now: datetime, force: bool, *,
           f"(Sleeper, shadow only)")
 
 
+def pull_props_feed(manifest: ing.Manifest, now: datetime, force: bool, *,
+                    fetch=None) -> None:
+    """The consensus player-props feed beside the cache (gridiron.propsfeed),
+    for the page's props blend (owner decision 2026-12-13). Best effort and
+    outside the manifest: a failure writes nothing, and the page then serves
+    the stack alone and says so. Reused for `propsfeed.REFRESH_HOURS`."""
+    snap = manifest.read_json("sleeper_league") or {}
+    state = snap.get("state") if isinstance(snap, dict) else None
+    try:
+        season, week = int(state["season"]), int(state["week"])
+    except (TypeError, KeyError, ValueError):
+        print("  props_feed: skipped — no Sleeper state in the league snapshot")
+        return
+    cross = manifest.file("crosswalk")
+    if week < 1 or cross is None:
+        print(f"  props_feed: skipped — week {week}, crosswalk {'present' if cross else 'missing'}")
+        return
+    directory = manifest.directory
+    if not force and propsfeed.is_fresh(directory, season=season, week=week, now=now):
+        print(f"  props_feed: week {week} fetched under {propsfeed.REFRESH_HOURS:g} h ago, reused")
+        return
+    try:
+        blob = propsfeed.build_feed(season, week, cross, now=now,
+                                    **({"fetch": fetch} if fetch else {}))
+        propsfeed.write_feed(directory, blob)
+    except Exception as exc:                                  # noqa: BLE001
+        print(f"  props_feed: FAILED {type(exc).__name__}: {exc} — the page serves "
+              f"the stack alone", file=sys.stderr)
+        return
+    print(f"  props_feed: week {week}, {len(blob['players'])} players "
+          f"(left out: {blob['left_out']})")
+
+
 def pull_model_inputs(manifest: ing.Manifest, season: int, now: datetime,
                       force: bool, *, loaders=None) -> None:
     """The advanced model's inputs (expected points, Next Gen Stats, depth
@@ -534,6 +567,8 @@ def main(argv: list[str] | None = None) -> int:
     pull_model_inputs(manifest, args.season, now, args.force)
     print("[pull] shadow projections (read-only; gates nothing)")
     pull_shadow(manifest, now, args.force)
+    print("[pull] player-props feed (best effort; the page falls back to the stack)")
+    pull_props_feed(manifest, now, args.force)
     check_scoring_inputs(manifest)
     # Save under the same lock the sync uses, merging in anything a concurrent
     # writer committed while this pull was running. Without the merge, a long

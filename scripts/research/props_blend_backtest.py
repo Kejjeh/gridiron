@@ -2,7 +2,7 @@
 
     PYTHONPATH=src python scripts/research/props_blend_backtest.py --props-csv PATH [--live 2026]
 
-Asked 2026-12-13 by the owner about VegasLytics, a site whose weekly
+Asked 2026-12-13 by the owner about a site whose weekly
 projections are medians built from consensus player props (anytime TD,
 yardage, receptions, pass TDs, interceptions). Its numbers are not in this
 repository and never will be (no licence to republish them): the CSV is
