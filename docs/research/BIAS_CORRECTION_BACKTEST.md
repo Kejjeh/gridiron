@@ -86,7 +86,7 @@ way, beat share under 40% (below) or over 60% (above).
 
 Averaged over 2019-2025: flagged below missed by 2.8 a game and then by 0.2;
 flagged above beat it by 3.8 and then by 0.7. Against the served stack the
-flagged-below players actually scored 0.6-1.4 ABOVE it the next week: the
+flagged-below players actually scored 0.1-1.4 ABOVE it (about +1.0 on average) the next week: the
 stack already discounts them, if anything too much.
 
 ## Reading it honestly
