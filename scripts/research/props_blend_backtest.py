@@ -41,7 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from research_common import calibrate, fit_pos, load_script, predict_pos  # noqa: E402
 
 OUT = RESEARCH_CACHE / "tables" / "props_blend_backtest.json"
-WEIGHTS = (0.1, 0.25, 0.5)
+WEIGHTS = (0.1, 0.25, 0.5, 0.75)
 SERVED_SHRINK = 0.5
 
 
@@ -151,6 +151,8 @@ def main(argv=None) -> int:
     res = {"test_seasons": [int(s) for s in test_seasons], "live": args.live,
            "all_rows": grade(df, ["stack"] + blends),
            "props_covered": grade(covered, ["stack", "sleeper", "props"] + blends),
+           # each weight against the one served since 2026-12-13 (0.25), same rows
+           "all_rows_vs_b0.25": grade(df, blends, ref="b0.25"),
            "note": "reporting only; nothing here writes the model"}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(res, indent=1), encoding="utf-8")

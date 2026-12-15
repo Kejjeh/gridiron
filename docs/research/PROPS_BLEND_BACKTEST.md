@@ -80,3 +80,28 @@ lifting the week-14 freeze for this change and making one named exception to
 "sanctioned APIs only": see docs/DECISIONS.md. The props are read at build
 time from public snapshot files and never committed; a missing or stale feed
 means the stack alone.
+
+## Weight revisited (2026-12-15): 0.5, from the week-16 board
+
+The 2026-12-13 run named 0.25 the conservative pick although 0.5 did best of
+the three weights fixed in advance. Rerun through 2026 week 14 (6,817 rows,
+160,705 pairs), with 0.75 added and each weight graded against the 0.25 now
+served (`all_rows_vs_b0.25` in the JSON):
+
+| props weight | start/sit | MAE | 2024 pw / MAE | 2025 pw / MAE | 2026 pw / MAE | vs 0.25: pw gain, 95% CI over 41 weeks | every season both |
+|---|---|---|---|---|---|---|---|
+| 0 (stack) | 65.14% | 5.156 | 64.49 / 5.263 | 65.43 / 5.095 | 65.66 / 5.096 | | |
+| 0.25 | 65.44% | 5.126 | 64.73 / 5.209 | 65.86 / 5.082 | 65.86 / 5.076 | | |
+| **0.5** | **65.55%** | **5.112** | 64.86 / 5.179 | 66.01 / 5.079 | 65.91 / 5.065 | +0.12 pp [0.02, 0.21], 26/41 weeks | **yes** |
+| 0.75 | 65.65% | 5.112 | 64.96 / 5.172 | 66.16 / 5.086 | 65.92 / 5.064 | +0.21 pp [0.05, 0.36] | no (MAE 2025) |
+
+0.5 beats 0.25 on start/sit AND MAE in every season; 0.75 orders better but
+loses on error in 2025, so it fails the bar. A separate check against Sleeper
+alone (the props number replacing Sleeper's stat line by stat line, weights
+fitted with each season held out) puts the best weight at 0.5-1.0: about
+0.9-1.0 for QBs, 0.7-1.0 for WRs, 0.5-0.7 for RBs and TEs, and the move from
+0.25 to 0.5 helps WR and RB orderings and leaves QB and TE level. By stat,
+props order touchdowns far better than Sleeper (WR anytime TD +3.3 pp of
+pairwise, QB pass TDs +2.7, QB rush yards +1.7; intervals exclude 0) and
+receiving yards no better. Blending stat by stat is no better than blending
+the points. Survey: MARKET_EDGES_2026.md.

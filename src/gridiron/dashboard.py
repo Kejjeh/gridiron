@@ -360,9 +360,10 @@ ADVANCED_LABEL = ("ADVANCED v1 (baseline + advanced stats) — beat the baseline
 STACK_LABEL = ("STACK v1 (advanced_v1 + Sleeper's pre-kickoff projection, mean scale) — "
                "ahead of advanced alone on start/sit AND error in every held-out season "
                "2019-2025, rule #5")
-PROPS_LABEL = ("STACK v1 + PLAYER PROPS (75% stack, 25% consensus player-props projection) — "
+PROPS_LABEL = (f"STACK v1 + PLAYER PROPS ({round((1 - propsfeed.WEIGHT) * 100)}% stack, "
+               f"{round(propsfeed.WEIGHT * 100)}% consensus player-props projection) — "
                "ahead of the stack alone on start/sit AND error in 2024, 2025 and 2026, "
-               "rule #5; owner decision 2026-12-13")
+               "rule #5; owner decisions 2026-12-13 and 2026-12-15")
 #: Marker on a projection abstained because a fresh Sleeper feed omits him.
 FEED_ABSENT = "missing from Sleeper's pre-kickoff projections"
 

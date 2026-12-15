@@ -112,10 +112,11 @@ def test_the_page_blends_only_a_fresh_feed_for_this_week(tmp_path):
     assert P.props_number(feed, "g2", NOW) is None
     assert P.read_feed(tmp_path, season=2026, week=16) is None
     assert P.props_number(feed, "g1", NOW + timedelta(hours=P.MAX_AGE_HOURS)) is None
-    assert P.blend(10.0, 14.0) == pytest.approx(11.0)
+    assert P.blend(10.0, 14.0) == pytest.approx(12.0)
     assert "OFF" in P.status_note(None, 0, NOW)
     assert "OFF" in P.status_note(feed, 0, NOW + timedelta(hours=P.MAX_AGE_HOURS))
-    assert "75% stack + 25%" in P.status_note(feed, 3, NOW)
+    assert "50% stack + 50%" in P.status_note(feed, 3, NOW)
+    assert "50% stack, 50% consensus" in D.PROPS_LABEL
 
 
 def test_the_explain_line_shows_every_step_and_the_blend_is_registered():

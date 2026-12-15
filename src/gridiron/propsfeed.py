@@ -1,7 +1,8 @@
 """The props feed: a consensus player-props projection, blended into the page.
 
-Owner decision 2026-12-13 (docs/DECISIONS.md): serve 0.75 x stack + 0.25 x
-this projection for the playoffs, lifting the week-14 serving freeze and making
+Owner decision 2026-12-13 (docs/DECISIONS.md): serve the stack blended with
+this projection for the playoffs (0.25 on props at first, 0.5 from the week-16
+board: PROPS_BLEND_BACKTEST.md, "Weight revisited"), lifting the week-14 serving freeze and making
 one named exception to "sanctioned APIs only" (MODEL_ROADMAP decision 4).
 Evidence: docs/research/PROPS_BLEND_BACKTEST.md (the blend beats the served
 stack on start/sit AND error in 2024, 2025 and 2026, on the mean scale too).
@@ -56,8 +57,10 @@ NAME = "props_blend_v1"
 SOURCE = "props_consensus"
 FEED_FILE = "props_feed.json"
 BASE = "https://raw.githubusercontent.com/seoularpro/OddsVis/main/BettingProsFiles/"
-#: weight on the props number; the stack keeps 1 - WEIGHT (fixed before the test)
-WEIGHT = 0.25
+#: weight on the props number; the stack keeps 1 - WEIGHT. 0.5 was one of the
+#: weights fixed before the 2026-12-13 test; it beats 0.25 on start/sit AND MAE in
+#: 2024, 2025 and 2026 (PROPS_BLEND_BACKTEST.md, "Weight revisited", 2026-12-15).
+WEIGHT = 0.5
 #: a feed older than this is not served (the source refreshes about every 3 h)
 MAX_AGE_HOURS = 12.0
 #: reuse a feed younger than this instead of fetching again
