@@ -125,7 +125,9 @@ VALIDATED: dict[str, dict] = {
         "evidence": "docs/research/PROPS_BLEND_BACKTEST.md",
         "script": "scripts/research/props_blend_backtest.py",
         "season": (2024, 2026), "weeks": (4, 18),
-        "mae_delta": -0.022, "pairwise_delta": 0.0024,
+        # 0.5 on props from the week-16 board (2026-12-15 rerun through 2026 wk 14,
+        # stack on its median line: 65.55% vs 65.14%, MAE 5.112 vs 5.156)
+        "mae_delta": -0.044, "pairwise_delta": 0.0042,
     },
 }
 
