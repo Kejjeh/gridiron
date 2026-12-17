@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "repository": "Kejjeh/gridiron",
+  "repositoryId": 1357636121,
+  "visibility": "public",
+  "defaultBranch": "main",
+  "mode": "manual",
+  "writeEnabled": false,
+  "releaseEnabled": false,
+  "maxCorrectionRounds": 2
+}
