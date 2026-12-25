@@ -260,22 +260,29 @@ def test_news_on_the_owner_s_own_starter_names_his_next_back():
         (n,) = al.news_items(parsed, rec)
         assert n.where.startswith("He is on your roster: check your lineup. Next back: Next Up")
         assert says in n.where.split("Next back:")[1] and n.free_backup is claim
+        assert n.names_backup
     rec = record(handcuffs=[{"team": "DET", "starter": back("m3", "Mine Starter", "yours"),
                              "starter_opps": 20, "backup": None}])
     (n,) = al.news_items(parsed, rec)
-    assert n.where.endswith("Next back: UNKNOWN") and not n.free_backup
+    assert n.where.endswith("Next back: UNKNOWN") and not n.free_backup and not n.names_backup
 
 
+STALE = "This build is DEGRADED (stale inputs): who is free is UNVERIFIED."
+
+
+@pytest.mark.parametrize("degraded", [False, True])
 @pytest.mark.parametrize("news", [
     al.NewsItem("1", "Mine Starter ruled out", "", "u", "m3", "He is on your roster."),
-    al.NewsItem("1", "Lead out", "", "u", "lead", "Next back: B — held by another manager")])
-def test_news_with_nobody_free_carries_no_claim_advice(news):
+    al.NewsItem("1", "Lead out", "", "u", "lead", "Next back: B — held by another manager",
+                names_backup=True)])
+def test_news_with_nobody_free_carries_no_claim_advice(news, degraded):
     """13 of the first 21 news alerts told the owner whom to drop and when
-    claims run, about his own player or a backup another manager holds."""
-    rec = {**record(), "degraded": True}
+    claims run, about his own player or a backup another manager holds. A
+    stale board still says that where the backup is may be wrong."""
+    rec = {**record(), "degraded": degraded}
     (a,) = [x for x in al.build_alerts(rec, news=[news], deadline="Deadline: Wed.")
             if x.kind == "news"]
-    assert a.lines == (news.where, "u")
+    assert a.lines == (news.where, "u") + ((STALE,) if degraded and news.names_backup else ())
 
 
 # --------------------------------------------------- 4. transitions only
