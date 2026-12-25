@@ -135,11 +135,6 @@ def test_the_backs_behind_the_opening_are_named_by_depth_chart_never_one_who_sit
     assert "not on Sleeper's depth chart" in got2["back4"][0]
 
 
-def test_the_watch_records_who_vacated_each_role_and_the_week_of_his_last_line():
-    w = watch([P("back2", "RB", "NOO")])
-    assert w.record()["vacated"] == {"NOO:RB": ["lead:wk8"]}
-
-
 def test_openings_rank_by_roles_vacated_not_raw_volume_so_qbs_do_not_crowd_the_list():
     sleeper = {"qb1": {"full_name": "Gone Passer", "position": "QB", "team": None},
                "qb2": {"full_name": "Backup Passer", "position": "QB", "team": "QBT",
@@ -177,6 +172,11 @@ def test_the_watch_carries_both_misses_openings_first():
     # a player who will not play this week is never named
     out = watch([P("back2", "RB", "NOO", withheld=True), P("vol", "WR", "CLE", 6.0)])
     assert [r.player.sleeper_id for r in out.work] == ["vol"]
+
+
+def test_the_watch_records_who_vacated_each_role_and_the_week_of_his_last_line():
+    w = watch([P("back2", "RB", "NOO")])
+    assert w.record()["vacated"] == {"NOO:RB": ["lead:wk8"]}
 
 
 def test_a_new_row_alerts_for_48_hours_and_a_legacy_record_alerts_nothing():

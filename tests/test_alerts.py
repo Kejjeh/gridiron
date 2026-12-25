@@ -160,6 +160,16 @@ def test_openings_alert_once_per_vacated_role_and_only_above_the_bar():
     assert "Free One (he is #2" in a.lines[1] and "Free Three (he is #3" in a.lines[1]
 
 
+def test_a_free_handcuff_alerts_and_a_held_one_does_not():
+    cuff = {"team": "JAX", "starter": back("lead", "Lead", "other", 70.0), "starter_opps": 20,
+            "backup": back("fa1", "Free One", "pool", 25.0), "committee": ""}
+    (a,) = al.build_alerts(record(handcuffs=[cuff]))
+    assert a.kind == "handcuff" and a.priority == al.PRIORITY_LOW
+    assert a.key == "handcuff:s2026:fa1:lead", "once a season per pair"
+    held = dict(cuff, backup=back("fa1", "Free One", "other"))
+    assert al.build_alerts(record(handcuffs=[held])) == []
+
+
 def opening(week, *vacated, team="JAX"):
     work = [{"id": "fa1", "name": "Free One", "position": "RB", "team": team,
              "kind": "opening", "weight": 2.69, "why": "a role opening at JAX RB: x; he is #2"}]
@@ -201,16 +211,6 @@ def test_an_opening_joins_its_departures_across_team_spellings_and_old_records()
     assert a.key == "opening:LAR:WR:s2026:77:wk12"
     (b,) = al.build_alerts(record(work=w))                 # a record without the block
     assert b.key == "opening:LAR:WR:s2026w13"
-
-
-def test_a_free_handcuff_alerts_and_a_held_one_does_not():
-    cuff = {"team": "JAX", "starter": back("lead", "Lead", "other", 70.0), "starter_opps": 20,
-            "backup": back("fa1", "Free One", "pool", 25.0), "committee": ""}
-    (a,) = al.build_alerts(record(handcuffs=[cuff]))
-    assert a.kind == "handcuff" and a.priority == al.PRIORITY_LOW
-    assert a.key == "handcuff:s2026:fa1:lead", "once a season per pair"
-    held = dict(cuff, backup=back("fa1", "Free One", "other"))
-    assert al.build_alerts(record(handcuffs=[held])) == []
 
 
 def test_a_collapse_alert_says_the_cause_is_not_known():
