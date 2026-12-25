@@ -257,6 +257,36 @@ def test_a_key_posted_once_is_never_posted_again_and_a_feed_cannot_inject_one():
     assert al.new_alerts([a1, a2, a2], al.sent_keys([body])) == [a2]
 
 
+def _trend(sid, week, title="T"):
+    return al.Alert(f"trending:{sid}:s2026w{week}", "trending", title, ("x",), 3, sid)
+
+
+def test_a_trend_is_not_sent_again_when_the_board_s_week_turns_over():
+    """2026-12-14 23:45 to 12-15 05:15 UTC: five players sent twice, 5.5 h
+    apart, only because the week in the key changed."""
+    monday = datetime(2026, 12, 14, 23, 45, 57, tzinfo=UTC)
+    body = al.comment_body([_trend("9754", 14)], built=monday.isoformat())
+    tuesday = [_trend("9754", 15), _trend("13317", 15),
+               al.Alert("volume:9754:s2026", "volume", "V", ("x",), 3, "9754")]
+    fresh = al.new_alerts(tuesday, al.sent_keys([body]))
+    assert len(fresh) == 3, "the week key alone lets the repeat through"
+    held = al.drop_running_trends(fresh, [body], monday + timedelta(hours=5.5))
+    assert {a.key for a in held} == {"trending:13317:s2026w15", "volume:9754:s2026"}, \
+        "only the repeated trend is held: another player and another kind still go"
+    quiet = timedelta(hours=al.TREND_QUIET_HOURS)
+    assert al.drop_running_trends(fresh, [body], monday + quiet) == fresh, "a later wave is news"
+
+
+def test_only_a_comment_s_own_first_line_dates_a_trend():
+    now = datetime(2026, 12, 15, 5, 15, tzinfo=UTC)
+    fake = f"**1 new** (board built {now.isoformat()})."
+    baseline = al.comment_body([_trend("1", 14, title=fake)], built="", baseline=True)
+    unreadable = al.comment_body([_trend("1", 14, title=fake)], built="None")
+    naive = al.comment_body([_trend("1", 14)], built="2026-12-15T05:00:00")
+    again = [_trend("1", 15)]
+    assert al.drop_running_trends(again, [baseline, unreadable, naive, ""], now) == again
+
+
 @pytest.mark.parametrize("n", [1, al.COMMENT_CAP + 5])
 def test_every_key_rides_in_the_marker_even_past_the_comment_cap(n):
     alerts = [al.Alert(f"k{i}", "volume", f"T{i}", ("x",)) for i in range(n)]
@@ -354,6 +384,18 @@ def test_the_first_run_is_one_quiet_baseline_then_only_new_keys_post(cli, monkey
     assert cli.main(["post", "--alerts", write_alerts(f, [a1, a2])]) == 0
     assert len(FakeGitHub.comments_by_issue[7]) == 2, "nothing new: no comment"
     assert "secret-topic" not in capsys.readouterr().out, "the topic is never printed"
+
+
+def test_the_post_route_holds_a_trend_sent_hours_ago(cli, capsys):
+    built = (datetime.now(UTC) - timedelta(hours=5)).isoformat()
+    FakeGitHub.comments_by_issue[7] = [al.comment_body([_trend("9754", 14)], built=built)]
+    f = cli.tmp / "a.json"
+    assert cli.main(["post", "--alerts", write_alerts(f, [_trend("9754", 15)])]) == 0
+    assert len(FakeGitHub.comments_by_issue[7]) == 1, "no comment for the same trend"
+    assert "1 trending add(s) held" in capsys.readouterr().out
+    assert cli.main(["post", "--alerts", write_alerts(
+        f, [_trend("9754", 15), _trend("1", 15)])]) == 0
+    assert al.sent_keys(FakeGitHub.comments_by_issue[7][1:]) == {"trending:1:s2026w15"}
 
 
 def test_without_the_secret_only_the_issue_is_used(cli, capsys):

@@ -30,7 +30,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Callable, Iterable, Mapping, Sequence
 
 #: The issue every alert is a comment on (found by this exact title).
@@ -50,6 +50,11 @@ NTFY_LINES = 6
 #: free in this league. Owner decision pending (see the PR): 10.
 TREND_TOP = 10
 TREND_LOOKBACK_HOURS = 24
+#: A player already sent as trending this recently is the same run of adds, not
+#: a new one, whatever the board's week says. The week in his key turns over
+#: early on Tuesday, so Monday night's trends were sent again hours later: 23 of
+#: the 80 trending alerts of 2026-11-30 to 12-25 repeated a player within 72 h.
+TREND_QUIET_HOURS = 72
 TREND_POSITIONS = frozenset({"QB", "RB", "WR", "TE", "K", "DEF"})
 #: A role opening alerts only when the vacated work is at least this many
 #: times the position's minimum role (the board's `weight`:
@@ -377,6 +382,31 @@ def new_alerts(alerts: Sequence[Alert], sent: set[str]) -> list[Alert]:
             seen.add(a.key)
             out.append(a)
     return out
+
+
+#: The build time in a comment's own first line (`comment_body`'s head), read
+#: only from the very start so text from a feed can never supply one.
+BUILT_RE = re.compile(r"\A\*\*\d+ new\*\* \(board built (\S+)\)\.")
+
+
+def drop_running_trends(alerts: Sequence[Alert], bodies: Iterable[str],
+                        now: datetime) -> list[Alert]:
+    """`alerts` without a trending add for a player the ledger already sent as
+    trending in the last `TREND_QUIET_HOURS`. Every other kind passes. A
+    comment with no readable build time (the first-run baseline) holds nothing
+    back: its keys still count in `sent_keys`."""
+    recent: set[str] = set()
+    for b in bodies:
+        m = BUILT_RE.match(b or "")
+        try:
+            built = datetime.fromisoformat(m[1]) if m else None
+        except ValueError:
+            built = None
+        if built is None or built.tzinfo is None \
+                or now - built >= timedelta(hours=TREND_QUIET_HOURS):
+            continue
+        recent.update(k.split(":")[1] for k in sent_keys([b]) if k.startswith("trending:"))
+    return [a for a in alerts if a.kind != "trending" or a.player_id not in recent]
 
 
 def _md(text: str) -> str:
