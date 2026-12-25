@@ -1,6 +1,6 @@
 # Career history: does it improve the page's number? (2026-12-06)
 
-**Question (Josh, 2026-12-06).** How much do the projections weigh a player's
+**Question (the owner, 2026-12-06).** How much do the projections weigh a player's
 career and earlier seasons, and would more long-term data improve accuracy?
 Prompted by Josh Jacobs: three 2026 games, the last cut short by an injury
 (0.5 points on 4 carries), against 15-17 points a game over 2024-25. The
