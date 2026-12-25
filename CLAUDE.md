@@ -7,14 +7,14 @@ Keep this file tight. The ceiling is enforced by `tests/test_claude_md_budget.py
 - Seed doc: `docs/BOOTSTRAP_FROM_PLV.md` — the plv_clone lessons this repo is
   built on. Read it before proposing architecture.
 - Current state and next step: `HANDOFF.md`. Decisions: `docs/DECISIONS.md`,
-  ADRs in `docs/adr/`.
+  ADRs in `docs/adr/`. Principles: `docs/PRODUCT.md`, `docs/DESIGN.md`, `docs/SECURITY.md`.
 - `src/gridiron/` is the production boundary; scripts import from it, never
   the reverse. `paths.py` is the ONLY place the repo root is computed.
 - Verified math + constants: `docs/research/QUANT_FOUNDATIONS.md`. Read §1.4
   (Vegas moves efficiency, not volume) before touching projections.
 
 ## Commands
-- After ANY change: `python scripts/ci/smoke.py` (offline, <60s).
+- After ANY change: `python scripts/ci/smoke.py` (offline, <60s), then `python scripts/ci/verify.py` (offline, ~5 s: the real commands, both pages and the grade on an invented week; expect `VERIFY PASSED`; docs/memory/verify.md).
 - Full suite: `python scripts/ci/run_summary.py -- python -m pytest`
   (never run bare pytest into agent context — the summary wrapper exists so
   output doesn't flood the window).
