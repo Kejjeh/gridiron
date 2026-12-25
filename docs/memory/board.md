@@ -23,7 +23,8 @@ last 3 games average a starter's snaps AND opportunities (RB 40%/10, WR
 65%/6, TE 60%/4), and the 2 pool players highest on Sleeper's depth chart
 behind a role vacated THIS week (recent work, last line within 2 weeks, by a
 player Sleeper designates Out/IR/PUP/SUS/NA/Doubtful — never Questionable —
-or lists on another team or none). Ids through the crosswalk only. A row
+or lists on another team or none), next man up first (record `place`: both
+carry the same `weight`). Ids through the crosswalk only. A row
 alerts 48 h from first seen against a comparable record carrying
 `work_since`; a legacy record alerts nothing.
 
@@ -86,9 +87,13 @@ the player's kickoff is never stacked (the grader's own pre-kickoff rule).
 - A role opening is keyed by the ABSENCE (`opening:{team}:{pos}:s{season}:{id}:wk{last line}`, one
   key per player out; record `watch.vacated`), never the board's week: still out next week is not
   news, a second player out at the role is.
-- Research only: an alert names a drop to check and the deadline; nothing is submitted.
+- Research only: an alert names a drop to check and the deadline (injury news: only when it
+  names a free backup); nothing is submitted.
 - 2026-12-04: the watch's notable rows (`alert` true) post too, key `notable:{id}:{when}`; a
   league drop is notable when he had a real role in his last 2 weeks (`notable.DROP_ROLE_*`,
   volume only; thresholds an owner decision). ROS rows flag `no game since wkN` (`ros.IDLE_FLAG_GAMES`).
 - Byes ahead (`gridiron.holes`): a best-lineup starter's proven bye in the next 3 weeks with no
   bench cover alerts once (`hole:{id}:s{season}w{week}`) and is listed in the weekly review.
+- 2026-12-25: a trending add is held when the same player was sent as trending in the last 72 h
+  (`TREND_QUIET_HOURS`, read off the ledger comments' build times): the week in its key turns
+  over early Tuesday and re-sent Monday night's list.

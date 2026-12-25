@@ -30,7 +30,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Callable, Iterable, Mapping, Sequence
 
 #: The issue every alert is a comment on (found by this exact title).
@@ -50,6 +50,11 @@ NTFY_LINES = 6
 #: free in this league. Owner decision pending (see the PR): 10.
 TREND_TOP = 10
 TREND_LOOKBACK_HOURS = 24
+#: A player already sent as trending this recently is the same run of adds, not
+#: a new one, whatever the board's week says. The week in his key turns over
+#: early on Tuesday, so Monday night's trends were sent again hours later: 23 of
+#: the 80 trending alerts of 2026-11-30 to 12-25 repeated a player within 72 h.
+TREND_QUIET_HOURS = 72
 TREND_POSITIONS = frozenset({"QB", "RB", "WR", "TE", "K", "DEF"})
 #: A role opening alerts only when the vacated work is at least this many
 #: times the position's minimum role (the board's `weight`:
@@ -136,8 +141,8 @@ def build_alerts(record: Mapping, *, trending: Sequence[Mapping] | None = None,
     watch = _m(record.get("watch"))
     drop = drop_hint(record)
     stale = bool(record.get("degraded"))
-    tail = tuple(x for x in (
-        ("This build is DEGRADED (stale inputs): who is free is UNVERIFIED." if stale else ""),
+    warn = ("This build is DEGRADED (stale inputs): who is free is UNVERIFIED.",) if stale else ()
+    tail = warn + tuple(x for x in (
         deadline, drop, "Check his Sleeper card before any claim.") if x)
 
     for r in watch.get("risk") or ():
@@ -174,6 +179,10 @@ def build_alerts(record: Mapping, *, trending: Sequence[Mapping] | None = None,
                              (str(w.get("why") or ""),) + tail, PRIORITY_DEFAULT,
                              str(w.get("id") or "")))
     for (team, pos), ws in sorted(openings.items()):
+        # the next man up first: the board lists NEW rows above older ones, so
+        # its order within one opening is not the depth chart's (stable, so a
+        # record without `place` keeps its own order)
+        ws = sorted(ws, key=lambda w: int(w.get("place") or 0))
         why = str(ws[0].get("why") or "")
         vacated = why.split(":", 1)[1].split(";", 1)[0].strip() if ":" in why else why
         names = "; ".join(f"{w.get('name')} ({str(w.get('why') or '').rsplit(';', 1)[-1].strip()})"
@@ -267,9 +276,14 @@ def build_alerts(record: Mapping, *, trending: Sequence[Mapping] | None = None,
                           f"reacting to something: read his news before you bid.",) + tail,
                          PRIORITY_DEFAULT, sid))
 
+    # the claim lines (deadline, drop, "before any claim") only when the news
+    # names a free backup: with the owner's own player, or a backup somebody
+    # holds, there is nobody to claim. Where a named backup is still rests on
+    # the snapshot, so a stale board says so either way.
     for n in news or ():
         out.append(Alert(f"news:{n.article_id}", "news", f"Injury news: {n.headline}",
-                         tuple(x for x in (n.description, n.where, n.url) if x) + tail,
+                         tuple(x for x in (n.description, n.where, n.url) if x)
+                         + (tail if n.free_backup else warn if n.names_backup else ()),
                          PRIORITY_HIGH if n.free_backup else PRIORITY_DEFAULT, n.player_id))
     return out
 
@@ -301,6 +315,7 @@ class NewsItem:
     player_id: str              # Sleeper id of the player the item tags
     where: str = ""             # e.g. "he is on your roster" / "next back: X (free)"
     free_backup: bool = False
+    names_backup: bool = False
 
 
 def parse_news(payload: Mapping, *, espn_to_sleeper: Mapping[str, str]) -> list[dict]:
@@ -339,7 +354,8 @@ def parse_news(payload: Mapping, *, espn_to_sleeper: Mapping[str, str]) -> list[
 def news_items(parsed: Iterable[Mapping], record: Mapping) -> list[NewsItem]:
     """Keep the injury items that matter to this league: a player on the
     owner's roster, or a starter on the board's handcuff map (his backup is
-    named, and flagged when free). Everything else is dropped silently."""
+    named, and flagged when free; the owner's own starter names his too).
+    Everything else is dropped silently."""
     mine = {str(_m(p).get("sleeper_id")) for p in record.get("roster") or ()}
     cuffs = {}
     for h in _m(record.get("watch")).get("handcuffs") or ():
@@ -348,17 +364,17 @@ def news_items(parsed: Iterable[Mapping], record: Mapping) -> list[NewsItem]:
     out = []
     for a in parsed:
         for sid in a.get("sleeper_ids") or ():
-            if sid in mine:
-                out.append(NewsItem(a["id"], a["headline"], a["description"], a["url"], sid,
-                                    "He is on your roster: check your lineup."))
-                break
-            if sid in cuffs:
-                b = cuffs[sid]
-                where = (f"Next back: {b.get('name')} — {_where(b)}" if b
-                         else "Next back: UNKNOWN")
-                out.append(NewsItem(a["id"], a["headline"], a["description"], a["url"], sid,
-                                    where, b.get("holder") == "pool"))
-                break
+            if sid not in mine and sid not in cuffs:
+                continue
+            b = cuffs.get(sid)
+            where = ["He is on your roster: check your lineup."] if sid in mine else []
+            if b:
+                where.append(f"Next back: {b.get('name')} — {_where(b)}")
+            elif b is not None:
+                where.append("Next back: UNKNOWN")
+            out.append(NewsItem(a["id"], a["headline"], a["description"], a["url"], sid,
+                                " ".join(where), bool(b) and b.get("holder") == "pool", bool(b)))
+            break
     return out
 
 
@@ -393,6 +409,31 @@ def new_alerts(alerts: Sequence[Alert], sent: set[str]) -> list[Alert]:
             seen.update(a.key.split())
             out.append(a)
     return out
+
+
+#: The build time in a comment's own first line (`comment_body`'s head), read
+#: only from the very start so text from a feed can never supply one.
+BUILT_RE = re.compile(r"\A\*\*\d+ new\*\* \(board built (\S+)\)\.")
+
+
+def drop_running_trends(alerts: Sequence[Alert], bodies: Iterable[str],
+                        now: datetime) -> list[Alert]:
+    """`alerts` without a trending add for a player the ledger already sent as
+    trending in the last `TREND_QUIET_HOURS`. Every other kind passes. A
+    comment with no readable build time (the first-run baseline) holds nothing
+    back: its keys still count in `sent_keys`."""
+    recent: set[str] = set()
+    for b in bodies:
+        m = BUILT_RE.match(b or "")
+        try:
+            built = datetime.fromisoformat(m[1]) if m else None
+        except ValueError:
+            built = None
+        if built is None or built.tzinfo is None \
+                or now - built >= timedelta(hours=TREND_QUIET_HOURS):
+            continue
+        recent.update(k.split(":")[1] for k in sent_keys([b]) if k.startswith("trending:"))
+    return [a for a in alerts if a.kind != "trending" or a.player_id not in recent]
 
 
 def _md(text: str) -> str:

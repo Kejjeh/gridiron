@@ -186,13 +186,17 @@ def cmd_post(args) -> int:
     history = gh.comments(number)
     sent = al.sent_keys(history)
     baseline = not sent and not any("gridiron-alert-keys" in b for b in history)
-    fresh = al.new_alerts(alerts, sent)
+    unsent = al.new_alerts(alerts, sent)
+    fresh = al.drop_running_trends(unsent, history, datetime.now(timezone.utc))
+    if len(fresh) < len(unsent):
+        print(f"[alerts] {len(unsent) - len(fresh)} trending add(s) held: the same player was "
+              f"sent within {al.TREND_QUIET_HOURS} h")
     if baseline and not fresh:
         gh.comment(number, al.comment_body([], built="", baseline=True))
         print(f"[alerts] posted an empty baseline on issue #{number}")
         return 0
     if not fresh:
-        print(f"[alerts] nothing new ({len(alerts)} candidates, all posted before)")
+        print(f"[alerts] nothing new ({len(alerts)} candidates, all posted before or held)")
         return 0
     gh.comment(number, al.comment_body(fresh, built=str(data.get("record_generated")),
                                        run_url=run_url, baseline=baseline))

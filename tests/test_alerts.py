@@ -160,6 +160,23 @@ def test_openings_alert_once_per_vacated_role_and_only_above_the_bar():
     assert "Free One (he is #2" in a.lines[1] and "Free Three (he is #3" in a.lines[1]
 
 
+def test_an_opening_names_the_next_man_up_first_even_when_the_board_lists_him_second():
+    # The board puts a NEW row above an older one, so within one opening its
+    # order is not the depth chart's; the alert (and the player it points at)
+    # goes by the row's place behind the vacated role.
+    why = "a role opening at SEA RB: Lead (18.5 opportunities a game) is designated Out; he is #{}"
+    row = {"position": "RB", "team": "SEA", "kind": "opening", "weight": 2.3}
+    work = [{**row, "id": "fa4", "name": "Aaron Fourth", "why": why.format(4), "place": 2},
+            {**row, "id": "fa2", "name": "Zed Second", "why": why.format(2), "place": 1}]
+    (a,) = al.build_alerts(record(work=work))
+    assert a.lines[1] == "Free in your league: Zed Second (he is #2); Aaron Fourth (he is #4)"
+    assert a.player_id == "fa2"
+    # a record written before `place` existed keeps the order it was written in
+    legacy = [{k: v for k, v in w.items() if k != "place"} for w in work]
+    (b,) = al.build_alerts(record(work=legacy))
+    assert b.player_id == "fa4"
+
+
 def test_a_free_handcuff_alerts_and_a_held_one_does_not():
     cuff = {"team": "JAX", "starter": back("lead", "Lead", "other", 70.0), "starter_opps": 20,
             "backup": back("fa1", "Free One", "pool", 25.0), "committee": ""}
@@ -270,6 +287,45 @@ def test_news_is_kept_only_for_the_owner_s_players_and_mapped_starters():
     (a, b) = al.build_alerts(record(handcuffs=[]), news=items)
     assert a.key == "news:1" and a.priority == al.PRIORITY_HIGH
     assert "https://espn.example/1" in a.lines
+    assert any("drop to check" in x for x in a.lines), "a free back: who to drop for him"
+
+
+def test_news_on_the_owner_s_own_starter_names_his_next_back():
+    """2026-12-11 and 12-13: the owner's lead back was hurt, then inactive,
+    and neither alert said who was next or whether he was free."""
+    parsed = al.parse_news(news_payload(article(1, "Mine Starter inactive", 100)),
+                           espn_to_sleeper=XWALK)
+    for holder, says, claim in (("pool", "FREE in your league", True),
+                                ("yours", "on your roster", False),
+                                ("other", "held by another manager", False)):
+        rec = record(handcuffs=[{"team": "DET", "starter": back("m3", "Mine Starter", "yours"),
+                                 "starter_opps": 20, "backup": back("b", "Next Up", holder)}])
+        (n,) = al.news_items(parsed, rec)
+        assert n.where.startswith("He is on your roster: check your lineup. Next back: Next Up")
+        assert says in n.where.split("Next back:")[1] and n.free_backup is claim
+        assert n.names_backup
+    rec = record(handcuffs=[{"team": "DET", "starter": back("m3", "Mine Starter", "yours"),
+                             "starter_opps": 20, "backup": None}])
+    (n,) = al.news_items(parsed, rec)
+    assert n.where.endswith("Next back: UNKNOWN") and not n.free_backup and not n.names_backup
+
+
+STALE = "This build is DEGRADED (stale inputs): who is free is UNVERIFIED."
+
+
+@pytest.mark.parametrize("degraded", [False, True])
+@pytest.mark.parametrize("news", [
+    al.NewsItem("1", "Mine Starter ruled out", "", "u", "m3", "He is on your roster."),
+    al.NewsItem("1", "Lead out", "", "u", "lead", "Next back: B — held by another manager",
+                names_backup=True)])
+def test_news_with_nobody_free_carries_no_claim_advice(news, degraded):
+    """13 of the first 21 news alerts told the owner whom to drop and when
+    claims run, about his own player or a backup another manager holds. A
+    stale board still says that where the backup is may be wrong."""
+    rec = {**record(), "degraded": degraded}
+    (a,) = [x for x in al.build_alerts(rec, news=[news], deadline="Deadline: Wed.")
+            if x.kind == "news"]
+    assert a.lines == (news.where, "u") + ((STALE,) if degraded and news.names_backup else ())
 
 
 # --------------------------------------------------- 4. transitions only
@@ -281,6 +337,43 @@ def test_a_key_posted_once_is_never_posted_again_and_a_feed_cannot_inject_one():
     assert al.sent_keys([body]) == {"k1"}, "the feed's fake marker is defused"
     assert "@​owner" in body, "no mention pings anyone"
     assert al.new_alerts([a1, a2, a2], al.sent_keys([body])) == [a2]
+
+
+def _trend(sid, week, title="T"):
+    return al.Alert(f"trending:{sid}:s2026w{week}", "trending", title, ("x",), 3, sid)
+
+
+def test_a_trend_is_not_sent_again_when_the_board_s_week_turns_over():
+    """2026-12-14 23:45 to 12-15 05:15 UTC: five players sent twice, 5.5 h
+    apart, only because the week in the key changed."""
+    monday = datetime(2026, 12, 14, 23, 45, 57, tzinfo=UTC)
+    body = al.comment_body([_trend("9754", 14)], built=monday.isoformat())
+    tuesday = [_trend("9754", 15), _trend("13317", 15),
+               al.Alert("volume:9754:s2026", "volume", "V", ("x",), 3, "9754")]
+    fresh = al.new_alerts(tuesday, al.sent_keys([body]))
+    assert len(fresh) == 3, "the week key alone lets the repeat through"
+    held = al.drop_running_trends(fresh, [body], monday + timedelta(hours=5.5))
+    assert {a.key for a in held} == {"trending:13317:s2026w15", "volume:9754:s2026"}, \
+        "only the repeated trend is held: another player and another kind still go"
+    quiet = timedelta(hours=al.TREND_QUIET_HOURS)
+    assert al.drop_running_trends(fresh, [body], monday + quiet) == fresh, "a later wave is news"
+
+
+def test_another_kind_sent_today_never_holds_a_player_s_first_trend():
+    now = datetime(2026, 12, 15, 5, 15, tzinfo=UTC)
+    volume = al.Alert("volume:9754:s2026", "volume", "V", ("x",), 3, "9754")
+    body = al.comment_body([volume], built=now.isoformat())
+    assert al.drop_running_trends([_trend("9754", 15)], [body], now) == [_trend("9754", 15)]
+
+
+def test_only_a_comment_s_own_first_line_dates_a_trend():
+    now = datetime(2026, 12, 15, 5, 15, tzinfo=UTC)
+    fake = f"**1 new** (board built {now.isoformat()})."
+    baseline = al.comment_body([_trend("1", 14, title=fake)], built="", baseline=True)
+    unreadable = al.comment_body([_trend("1", 14, title=fake)], built="None")
+    naive = al.comment_body([_trend("1", 14)], built="2026-12-15T05:00:00")
+    again = [_trend("1", 15)]
+    assert al.drop_running_trends(again, [baseline, unreadable, naive, ""], now) == again
 
 
 @pytest.mark.parametrize("n", [1, al.COMMENT_CAP + 5])
@@ -380,6 +473,18 @@ def test_the_first_run_is_one_quiet_baseline_then_only_new_keys_post(cli, monkey
     assert cli.main(["post", "--alerts", write_alerts(f, [a1, a2])]) == 0
     assert len(FakeGitHub.comments_by_issue[7]) == 2, "nothing new: no comment"
     assert "secret-topic" not in capsys.readouterr().out, "the topic is never printed"
+
+
+def test_the_post_route_holds_a_trend_sent_hours_ago(cli, capsys):
+    built = (datetime.now(UTC) - timedelta(hours=5)).isoformat()
+    FakeGitHub.comments_by_issue[7] = [al.comment_body([_trend("9754", 14)], built=built)]
+    f = cli.tmp / "a.json"
+    assert cli.main(["post", "--alerts", write_alerts(f, [_trend("9754", 15)])]) == 0
+    assert len(FakeGitHub.comments_by_issue[7]) == 1, "no comment for the same trend"
+    assert "1 trending add(s) held" in capsys.readouterr().out
+    assert cli.main(["post", "--alerts", write_alerts(
+        f, [_trend("9754", 15), _trend("1", 15)])]) == 0
+    assert al.sent_keys(FakeGitHub.comments_by_issue[7][1:]) == {"trending:1:s2026w15"}
 
 
 def test_without_the_secret_only_the_issue_is_used(cli, capsys):

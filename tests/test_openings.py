@@ -135,6 +135,20 @@ def test_the_backs_behind_the_opening_are_named_by_depth_chart_never_one_who_sit
     assert "not on Sleeper's depth chart" in got2["back4"][0]
 
 
+def test_the_back_highest_on_the_depth_chart_is_listed_first_whatever_his_name():
+    # Live defect (2026 weeks 12-16): both backs behind one opening carry the
+    # same vacated work, so the list fell through to the NAME: 56 of the 57
+    # two-name openings on the Alerts issue ran alphabetically, 29 of them
+    # with the lower man on the depth chart first.
+    pool = [P("back3", "RB", "NOO"), P("back2", "RB", "NOO")]
+    assert "Invented back2" < "Invented back3"
+    swapped = {**SLEEPER, "back2": {**SLEEPER["back2"], "depth_chart_order": 3},
+               "back3": {**SLEEPER["back3"], "depth_chart_order": 2}}
+    w = watch(pool, sleeper=swapped)
+    assert [r.player.sleeper_id for r in w.work] == ["back3", "back2"]
+    assert [r["place"] for r in w.record()["work"]] == [1, 2]
+
+
 def test_openings_rank_by_roles_vacated_not_raw_volume_so_qbs_do_not_crowd_the_list():
     sleeper = {"qb1": {"full_name": "Gone Passer", "position": "QB", "team": None},
                "qb2": {"full_name": "Backup Passer", "position": "QB", "team": "QBT",
@@ -150,9 +164,9 @@ def test_openings_rank_by_roles_vacated_not_raw_volume_so_qbs_do_not_crowd_the_l
     assert got["back2"][1] > got["qb2"][1]
 
 
-def watch(pool, *, previous=None, now=NOW, usage=True):
+def watch(pool, *, previous=None, now=NOW, usage=True, sleeper=None):
     return N.build_watch(
-        pool, sleeper_players=SLEEPER, market_of=lambda p: None, prior={},
+        pool, sleeper_players=sleeper or SLEEPER, market_of=lambda p: None, prior={},
         prior_season=2025, drops={}, drops_note="", now=now, best=lineup(), slots=SLOTS,
         out_designations={"OUT", "IR"}, previous=previous,
         usage_frame=frame() if usage else None, through_week=THROUGH, gsis_of=GSIS.get)
