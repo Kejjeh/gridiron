@@ -165,21 +165,38 @@ def test_no_droppable_player_abstains_with_a_reason():
     assert "no droppable" in board.abstained
 
 
-def test_a_quarterback_who_cannot_start_is_a_cheaper_drop_than_a_back_who_can():
+def _named(r, add):
+    ids = {p.sleeper_id for p in r}
+    starters = [s if s in ids else "0" for s in STARTERS]
+    ups = build_board(r, [add], starters, SLOTS, locks_known=True).upgrades
+    return ups[0].drop.sleeper_id
+
+
+def test_a_quarterback_who_cannot_start_is_a_cheaper_drop_than_a_back():
     """#45 item 5, week 13: the board named a 10.4-point back and passed over a
-    third quarterback worth 14.4 on paper and nothing to the lineup."""
+    third quarterback worth 14.4 on paper and nothing to the lineup. The
+    kicker slot is empty here, so no old kicker is an option."""
     r = [p for p in roster() if p.sleeper_id not in ("k1", "w3", "r3")]
-    r += [P("k1", "K", 2, "START"), P("q2", "QB", 16), P("q3", "QB", 14.4), P("r4", "RB", 5.5)]
-    pool = [P("fa_k", "K", 9)]
-    up = build_board(r, pool, STARTERS, SLOTS, locks_known=True).upgrades[0]
-    assert up.add.sleeper_id == "fa_k" and up.lineup_gain == pytest.approx(7)
+    r += [P("q2", "QB", 16), P("q3", "QB", 14.4),
+          P("r4", "RB", 10.4), P("w4", "WR", 10.8)]
+    assert _named(r, P("fa_k", "K", 9)) == "q3"
+    starters = [s if s != "k1" else "0" for s in STARTERS]
+    ranked = [p.sleeper_id for p in rank_drops(droppable_players(r), r, starters, SLOTS)]
+    assert ranked[0] == "q3"
+
+
+def test_a_replaced_kicker_is_the_drop_not_a_bench_back():
+    r = [p for p in roster() if p.sleeper_id != "k1"] + [P("k1", "K", 7, "START")]
+    assert _named(r, P("fa_k", "K", 9)) == "k1"
+
+
+def test_the_only_backup_quarterback_is_not_the_first_drop():
+    r = roster() + [P("q2", "QB", 12)]
     ranked = [p.sleeper_id for p in rank_drops(droppable_players(r), r, STARTERS, SLOTS)]
-    assert ranked.index("q3") < ranked.index("r4") < ranked.index("q2")
-    assert ranked[0] == "q3" and up.drop.sleeper_id == "q3"
+    assert ranked[0] != "q2"
 
 
 def test_the_drop_order_never_puts_a_starter_before_a_bench_player():
     r = roster()
     ranked = [p.sleeper_id for p in rank_drops(droppable_players(r), r, STARTERS, SLOTS)]
-    bench = {"w3", "t2", "r3"}
-    assert set(ranked[:3]) == bench
+    assert set(ranked[:3]) == {"w3", "t2", "r3"}

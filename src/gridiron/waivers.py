@@ -88,7 +88,7 @@ from gridiron.ids import Crosswalk, is_dst_id, normalize_id
 from gridiron.league_config import (
     WAIVER_BUDGET, WAIVER_CLEAR_DAYS, WAIVER_TYPE,
 )
-from gridiron.lineup import Player, plan_lineup
+from gridiron.lineup import Player, eligible, plan_lineup
 from gridiron.projection import PROJECTABLE, Projection
 
 #: How many candidates per position are evaluated for a lineup change.
@@ -486,6 +486,11 @@ def _best_points(roster: Sequence[Player], starters: Sequence[str],
     return plan.best_points, plan.best
 
 
+#: Positions streamed week to week: a second one covers for nobody, because a
+#: replacement is always on the wire. Once a pickup takes his slot he is spare.
+_STREAMED = frozenset({"K", "DEF", "DST"})
+
+
 def rank_drops(drops: Sequence[Player], roster: Sequence[Player],
                starters: Sequence[str], slots: Sequence[str]) -> tuple[Player, ...]:
     """`drops`, cheapest to lose first, by what each adds to the lineup.
@@ -493,23 +498,37 @@ def rank_drops(drops: Sequence[Player], roster: Sequence[Player],
     Owner decision 2026-12-25 (#45 item 5): a bench player counts only for
     what he adds to this week's best legal lineup, so a third quarterback who
     cannot start is a cheaper drop than a running back with a lower
-    projection who can. Every bench player adds 0 to the lineup as it stands,
-    so the order is: points lost from the best lineup if he goes; then points
-    lost if he goes and any ONE starter is also missing (the worst such
-    case); then his own projection, as before."""
+    projection. Every bench player adds 0 to the lineup as it stands, so ties
+    are broken in this order:
+
+    1. points lost from the best lineup if he goes;
+    2. spare players first: a second kicker or defence (`_STREAMED`), or one
+       who can fill no flex slot and would not start even with any one starter
+       out, such as a third quarterback;
+    3. points lost if he goes with one starter also out, summed over starters;
+    4. his own projection.
+
+    `roster` is the roster to judge on, so a pickup belongs in it: the starter
+    he replaces then adds nothing."""
     def best(gone: frozenset[str]) -> float:
         return _best_points([p for p in roster if p.sleeper_id not in gone],
                             ["0" if str(s) in gone else s for s in starters], slots)[0]
 
     points, lineup = _best_points(roster, starters, slots)
-    absent = [b.sleeper_id for b in lineup if b is not None and not b.locked]
-    without = {sid: best(frozenset({sid})) for sid in absent}
+    without = {b.sleeper_id: best(frozenset({b.sleeper_id}))
+               for b in lineup if b is not None and b.movable}
+    positions = {p.position for p in roster}
+    flexible = {pos for pos in positions if any(
+        eligible(slot, pos) and any(eligible(slot, o) for o in positions - {pos})
+        for slot in slots)}
 
-    def cost(p: Player) -> tuple[float, float, float]:
-        now = points - best(frozenset({p.sleeper_id}))
-        cover = max((base - best(frozenset({sid, p.sleeper_id}))
-                     for sid, base in without.items() if sid != p.sleeper_id), default=0.0)
-        return round(now, 3), round(cover, 3), p.value or 0.0
+    def cost(p: Player) -> tuple[float, bool, float, float]:
+        now = round(points - best(frozenset({p.sleeper_id})), 3)
+        cover = 0.0 if p.position in _STREAMED else round(sum(
+            base - best(frozenset({sid, p.sleeper_id}))
+            for sid, base in without.items() if sid != p.sleeper_id), 3)
+        spare = p.position in _STREAMED or (cover <= 0 and p.position not in flexible)
+        return now, not spare, cover, p.value or 0.0
 
     return tuple(sorted(drops, key=cost))
 
@@ -628,6 +647,7 @@ def build_board(roster: Sequence[Player], pool: Sequence[Player],
                 continue
         best_pair: Upgrade | None = None
         best_rank: tuple = ()
+        tied: list[Upgrade] = []
         feasible: list[tuple[Player, float]] = []
         for drop in drops:
             trial = [p for p in roster if p.sleeper_id != drop.sleeper_id] + [
@@ -659,7 +679,18 @@ def build_board(roster: Sequence[Player], pool: Sequence[Player],
             # ranks.
             rank = (cand.lineup_gain > 0, not drop_rule(drop), cand.lineup_gain)
             if best_pair is None or rank > best_rank:
-                best_pair, best_rank = cand, rank
+                best_pair, best_rank, tied = cand, rank, [cand]
+            elif rank == best_rank:
+                tied.append(cand)
+        if best_pair is not None and best_pair.lineup_gain > 0 and len(tied) > 1:
+            # Judged with the pickup on the roster, so the starter he replaces
+            # counts as spare.
+            joined = list(roster) + [
+                Player(add.sleeper_id, add.name, add.position, add.team,
+                       add.projection, "BENCH", add.locked, add.lock_note,
+                       add.availability, add.flags, add.gsis_id)]
+            cheapest = rank_drops([c.drop for c in tied], joined, starters, slots)[0]
+            best_pair = next(c for c in tied if c.drop is cheapest)
         if best_pair is not None and best_pair.lineup_gain > 0:
             # Verified fallbacks first, then unverified ones, each by gain:
             # the "next feasible drop" a card names must be one that can be
