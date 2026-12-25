@@ -6,7 +6,7 @@ import pytest
 
 from gridiron.lineup import Player, slot_order
 from gridiron.projection import Projection, abstain
-from gridiron.waivers import available_ids, build_board, droppable_players
+from gridiron.waivers import available_ids, build_board, droppable_players, rank_drops
 
 SLOTS = slot_order(None)
 
@@ -163,3 +163,23 @@ def test_no_droppable_player_abstains_with_a_reason():
     r = [P("q1", "QB", 20, "START", locked=True), P("d1", "DST", 0, "START", unprojected=True)]
     board = build_board(r, [P("fa", "QB", 30)], ["q1", "d1"], ("QB", "DST"), locks_known=True)
     assert "no droppable" in board.abstained
+
+
+def test_a_quarterback_who_cannot_start_is_a_cheaper_drop_than_a_back_who_can():
+    """#45 item 5, week 13: the board named a 10.4-point back and passed over a
+    third quarterback worth 14.4 on paper and nothing to the lineup."""
+    r = [p for p in roster() if p.sleeper_id not in ("k1", "w3", "r3")]
+    r += [P("k1", "K", 2, "START"), P("q2", "QB", 16), P("q3", "QB", 14.4), P("r4", "RB", 5.5)]
+    pool = [P("fa_k", "K", 9)]
+    up = build_board(r, pool, STARTERS, SLOTS, locks_known=True).upgrades[0]
+    assert up.add.sleeper_id == "fa_k" and up.lineup_gain == pytest.approx(7)
+    ranked = [p.sleeper_id for p in rank_drops(droppable_players(r), r, STARTERS, SLOTS)]
+    assert ranked.index("q3") < ranked.index("r4") < ranked.index("q2")
+    assert ranked[0] == "q3" and up.drop.sleeper_id == "q3"
+
+
+def test_the_drop_order_never_puts_a_starter_before_a_bench_player():
+    r = roster()
+    ranked = [p.sleeper_id for p in rank_drops(droppable_players(r), r, STARTERS, SLOTS)]
+    bench = {"w3", "t2", "r3"}
+    assert set(ranked[:3]) == bench

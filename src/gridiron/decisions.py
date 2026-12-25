@@ -469,8 +469,18 @@ def grade_archive(archive: Mapping[str, object],
                 eligibility="UNVERIFIED", drop_id=drop, claimed=claimed, held_actual=0.0)
         else:
             shown = seen.get(str(up["displaces_id"]))
+            # Owner decision 2026-12-25 (#39 option B): the board knew this
+            # starter was out when it projected him at exactly 0, so with no
+            # stat line he scores 0, as an empty slot does. A starter with a
+            # real projection and no stat line stays ungradeable: the gap may
+            # be in the feed.
+            knew_out = (shown is not None and actual_key(shown) != ""
+                        and shown.get("projected") is not None
+                        and float(shown["projected"]) == 0.0
+                        and _actual(actuals, actual_key(shown)) is None)
             one("waiver", slot, shown or {"sleeper_id": str(up["displaces_id"])},
                 up.get("add"), eligibility="UNVERIFIED", drop_id=drop, claimed=claimed,
+                held_actual=0.0 if knew_out else None,
                 why_not="" if shown is not None else
                 "the displaced starter is not on the archived roster")
     graded[:] = _mark_primary(graded)

@@ -41,9 +41,5 @@ is in `docs/DECISIONS.md`, and the old logs are in
 ## Waiting for the owner
 
 - PR #57: one alert per absence, or a weekly reminder.
-- Issue #45 items 4 and 5 (drop thresholds; whether a bench player who cannot
-  reach the lineup is the cheapest drop), #39 (grading a displaced starter who
-  did not play), and #34 (rest-of-season credit for players who stopped
-  playing).
 - The five lines marked **(inferred)** in `docs/PRODUCT.md`, `docs/DESIGN.md`
   and `docs/SECURITY.md`.

@@ -3219,7 +3219,9 @@ def _radar_html(d: Dashboard) -> str:
     if b.droppable:
         out.append("<p class=\"small sub\">Drop candidates, cheapest to lose first: "
                    + ", ".join(f"{_e(p.name)} ({_num(p.value)})" for p in b.droppable[:5])
-                   + " — one week of projected points, not roster value.</p>")
+                   + ". Ranked by what each adds to this week's lineup, "
+                     "then by cover for one missing starter; the number is his projection, "
+                     "not his roster value.</p>")
     if b.protected:
         out.append("<details><summary>Protected from the drop list ("
                    + str(len(b.protected)) + ")</summary><ul class=\"small\">"

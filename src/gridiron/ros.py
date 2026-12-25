@@ -69,7 +69,7 @@ IR_MIN_GAMES = 4
 #: A player whose team has played at least this many games since his last
 #: stat line is flagged "idle": his rate rests on games he is no longer
 #: playing (inactive, a healthy scratch, cut, or a new team's depth chart).
-#: Flagged, never re-ranked (owner decision pending, 2026-12-04).
+#: Flagged, never re-ranked (owner decision 2026-12-25, #34).
 IDLE_FLAG_GAMES = 2
 #: The chosen method per position and the learned combination, written by
 #: scripts/research/ros_backtest.py --save.

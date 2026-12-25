@@ -108,6 +108,31 @@ def test_a_displaced_starter_missing_from_the_roster_is_ungradeable():
     assert c.status == "ungradeable" and "not on the archived roster" in c.reason
 
 
+def _over(projected, **more):
+    starter = {**p("out", projected), **more}
+    return {"week": 11, "roster": [p("bench", 3.0), starter], "upgrades": [
+        {"slot": "QB", "drop_id": "bench", "displaces_id": "out", "lineup_gain": 16.7,
+         "add": p("fa", 16.7)}]}
+
+
+def test_a_displaced_starter_the_board_projected_at_zero_scores_zero():
+    """#39 option B, week 11: Ward over Maye, whom the board had at 0.0."""
+    [c] = grade_archive(_over(0.0), {"gfa": 22.2}).comparisons
+    assert (c.held_actual, c.realized_edge, c.status) == (0.0, -22.2, "graded")
+
+
+def test_a_displaced_starter_with_a_projection_or_no_id_stays_ungradeable():
+    """A missing stat line may be a gap in the feed, never a quiet 0."""
+    for arc in (_over(9.0), _over(None), _over(0.0, gsis_id="")):
+        [c] = grade_archive(arc, {"gfa": 22.2}).comparisons
+        assert c.status == "ungradeable" and c.held_actual is None
+
+
+def test_a_stat_line_beats_the_zero_the_board_projected():
+    [c] = grade_archive(_over(0.0), {"gfa": 22.2, "gout": 5.0}).comparisons
+    assert (c.held_actual, c.realized_edge) == (5.0, round(5.0 - 22.2, 3))
+
+
 # ------------------------------------------------------------ B
 def test_one_counted_comparison_per_slot_and_the_rest_are_kept():
     arc, act = week9()

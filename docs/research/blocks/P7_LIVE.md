@@ -70,7 +70,11 @@ nominal share.
 
 ## Result
 
-**Not run; owner re-check pending (2026-12-05):** the frozen 2019-2025
+**Lapsed (owner decision 2026-12-25, #45 item 6 option A).** Treated as the
+Fail branch: neither block is served this season, and both are re-tested in
+the offseason on the full 2026 season. No number was computed.
+
+Why it could not run (2026-12-05): the frozen 2019-2025
 tables this check requires (digest `42693a4a57591b37`, recorded in
 `results/RB-13-2026.json` and `results/TE-10-2026.json`) were built in a
 cloud session's research cache on 2026-11-02. That cache is gone. They are

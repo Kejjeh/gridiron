@@ -50,9 +50,9 @@ Sleeper's player map, or submits anything to the league.
   from `DEF:<team>`; the split columns `ss_direction_*` and `wv_direction_*`
   are shown apart on the Report card. Rows graded before #28 have blank
   split columns and stay pooled, labelled, never mixed in.
-  **Owner re-check pending (2026-11-29):** a displaced starter with no stat
-  line leaves the waiver call ungradeable, even when the board projected him
-  at 0, so the waiver rate omits it. Tracked in #39.
+  A displaced starter with no stat line scores 0 only when the board had
+  projected him at exactly 0 (owner decision 2026-12-25, #39 option B); one
+  with a real projection leaves the waiver call ungradeable.
 - **Cloud grading** (`gridiron.grading`, `grade_week.py --finished`): every
   build pins one board per week (the latest built before the Sunday early
   kickoff; the cloud keeps only ~10 h of records, so the pin is what lets a
