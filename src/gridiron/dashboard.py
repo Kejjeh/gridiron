@@ -1497,7 +1497,7 @@ def build_actions(*, plan: LineupPlan, board: WaiverBoard, gate: ActionGate,
                                        f"an empty {slots[i]} scores 0"),
                 cost="nobody leaves the lineup", names=(best.name,) if best else ()))
             continue
-        if cur.unconfirmed_tag and cur.movable:
+        if cur.unconfirmed_tag and not cur.projection.is_withheld and cur.movable:
             deadline, note = _deadline_for([cur], now)
             why = "; ".join(cur.projection.reasons)
             out.append(Action(

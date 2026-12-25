@@ -5,13 +5,14 @@ that still scores 0. The card must say nobody on the roster plays the slot
 this week and point at the add that fills it. Invented ids."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from gridiron.dashboard import build_actions
 from gridiron.freshness import SourceFreshness, Status
 from gridiron.gating import build_gate
 from gridiron.lineup import Player, plan_lineup
-from gridiron.projection import Projection
+from gridiron.projection import Projection, abstain
 from gridiron.waivers import RosterCapacity, build_board
 
 UTC = timezone.utc
@@ -63,3 +64,21 @@ def test_a_playing_filler_is_unchanged():
     card = _empty_card(roster, [])
     assert card.detail.startswith("Fill it with pk (K, 8.00 pts)")
     assert card.player_ids == ("k",)
+
+
+def test_a_bye_is_a_fact_even_when_the_starters_old_tag_could_not_be_read():
+    """2026-12-25 review of #61: he was last tagged Out and the feed does not
+    list him, so his tag is a check in Sleeper. His bye is not: the card names
+    the replacement."""
+    def card(projection):
+        out = replace(P("q", "QB", 18, "START", bye=True), projection=projection,
+                      unconfirmed_tag="Out")
+        roster = [out, P("q2", "QB", 15), P("k", "K", 8, "START")]
+        acts = build_actions(plan=plan_lineup(roster, ["q", "k"], SLOTS),
+                             board=build_board(roster, [], ["q", "k"], SLOTS, locks_known=True),
+                             gate=_gate(), now=NOW, slots=SLOTS,
+                             snapshot_as_of="2026-12-04 19:00 UTC", roster=roster)
+        return next(a for a in acts if "q" in a.player_ids)
+    bye = card(Projection(18, 9).withheld("on a bye this week"))
+    assert (bye.kind, bye.player_ids) == ("inactive_starter", ("q2", "q"))
+    assert card(abstain("not listed")).kind == "verify"
