@@ -200,10 +200,10 @@ def opening_reasons(pool: Iterable, sleeper_players: Mapping[str, Mapping[str, o
                     vacancies: Mapping[tuple[str, str], Sequence[Vacancy]],
                     lines: Mapping[str, Sequence[Line]], *,
                     sits: Callable[[object], bool] = lambda p: False
-                    ) -> dict[str, tuple[str, float]]:
+                    ) -> dict[str, tuple[str, float, int]]:
     """sleeper id -> (why, the vacated work in roles: opportunities a game
-    over `VACANCY_MIN_OPPS` at that position) when he is behind
-    a vacated role, for the `OPENING_TAKE`
+    over `VACANCY_MIN_OPPS` at that position, his place behind it: 1 is the
+    next man up) when he is behind a vacated role, for the `OPENING_TAKE`
     pool players at each vacated team and position who are not known to sit,
     highest on Sleeper's depth chart first (unlisted last), then by their
     own recent opportunities."""
@@ -212,7 +212,7 @@ def opening_reasons(pool: Iterable, sleeper_players: Mapping[str, Mapping[str, o
         key = (nflverse_team(p.team), str(p.position or "").upper())
         if key in vacancies and not sits(p):
             groups.setdefault(key, []).append(p)
-    out: dict[str, tuple[str, float]] = {}
+    out: dict[str, tuple[str, float, int]] = {}
     for key, players in groups.items():
         def rank(p):
             rec = sleeper_players.get(normalize_id(p.sleeper_id)) or {}
@@ -230,7 +230,7 @@ def opening_reasons(pool: Iterable, sleeper_players: Mapping[str, Mapping[str, o
             spot = f"#{order} on Sleeper's {key[0]} {key[1]} depth chart" if order \
                 else f"next {key[1]} in line (not on Sleeper's depth chart)"
             out[normalize_id(p.sleeper_id)] = (
-                f"a role opening at {key[0]} {key[1]}: {gone}; he is {spot}", work)
+                f"a role opening at {key[0]} {key[1]}: {gone}; he is {spot}", work, i)
     return out
 
 

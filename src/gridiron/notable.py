@@ -603,6 +603,10 @@ class WorkRow:
     versus: str = ""
     first_seen: datetime | None = None
     alert: bool = False
+    #: An opening's place behind the vacated role (1: the next man up). Every
+    #: back behind one role has the same `weight`, so this orders them; 0 for
+    #: a volume row.
+    place: int = 0
 
     @property
     def key(self) -> str:
@@ -614,7 +618,7 @@ class WorkRow:
                 "team": self.player.team, "kind": self.kind, "why": self.why,
                 "weight": round(self.weight, 2), "ours": self.ours, "market": self.market,
                 "status": self.status, "versus": self.versus, "alert": self.alert,
-                "first_seen": _iso(self.first_seen)}
+                "first_seen": _iso(self.first_seen), "place": self.place}
 
 
 @dataclass(frozen=True)
@@ -807,7 +811,7 @@ def build_watch(pool: Sequence[Player], *, sleeper_players: Mapping[str, Mapping
                     vs, _ = _versus(ours if ours is not None else seen, w,
                                     "ours" if ours is not None else "Sleeper's")
                     work.append(WorkRow(p, kind, hit[0], float(hit[1]), ours, seen,
-                                        status, vs))
+                                        status, vs, place=hit[2] if len(hit) > 2 else 0))
         # -- notable
         why = []
         pl = prior.get(p.gsis_id) if p.gsis_id else None
@@ -885,7 +889,7 @@ def build_watch(pool: Sequence[Player], *, sleeper_players: Mapping[str, Mapping
         rows.append(replace(r, first_seen=since, alert=since is not None
                             and timedelta(0) <= now - since <= window_s))
     rows.sort(key=lambda r: (0 if r.alert else 1, 0 if r.kind == "opening" else 1,
-                             -r.weight, r.player.name))
+                             -r.weight, r.place, r.player.name))
     if usage_frame is not None and not lines:
         notes.append("no box scores this build: who has a starter's work, and whose role "
                      "opened, cannot be read")

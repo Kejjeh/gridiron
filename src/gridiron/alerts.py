@@ -173,6 +173,10 @@ def build_alerts(record: Mapping, *, trending: Sequence[Mapping] | None = None,
                              (str(w.get("why") or ""),) + tail, PRIORITY_DEFAULT,
                              str(w.get("id") or "")))
     for (team, pos), ws in sorted(openings.items()):
+        # the next man up first: the board lists NEW rows above older ones, so
+        # its order within one opening is not the depth chart's (stable, so a
+        # record without `place` keeps its own order)
+        ws = sorted(ws, key=lambda w: int(w.get("place") or 0))
         why = str(ws[0].get("why") or "")
         vacated = why.split(":", 1)[1].split(";", 1)[0].strip() if ":" in why else why
         names = "; ".join(f"{w.get('name')} ({str(w.get('why') or '').rsplit(';', 1)[-1].strip()})"

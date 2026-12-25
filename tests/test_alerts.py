@@ -160,6 +160,23 @@ def test_openings_alert_once_per_vacated_role_and_only_above_the_bar():
     assert "Free One (he is #2" in a.lines[1] and "Free Three (he is #3" in a.lines[1]
 
 
+def test_an_opening_names_the_next_man_up_first_even_when_the_board_lists_him_second():
+    # The board puts a NEW row above an older one, so within one opening its
+    # order is not the depth chart's; the alert (and the player it points at)
+    # goes by the row's place behind the vacated role.
+    why = "a role opening at SEA RB: Lead (18.5 opportunities a game) is designated Out; he is #{}"
+    row = {"position": "RB", "team": "SEA", "kind": "opening", "weight": 2.3}
+    work = [{**row, "id": "fa4", "name": "Aaron Fourth", "why": why.format(4), "place": 2},
+            {**row, "id": "fa2", "name": "Zed Second", "why": why.format(2), "place": 1}]
+    (a,) = al.build_alerts(record(work=work))
+    assert a.lines[1] == "Free in your league: Zed Second (he is #2); Aaron Fourth (he is #4)"
+    assert a.player_id == "fa2"
+    # a record written before `place` existed keeps the order it was written in
+    legacy = [{k: v for k, v in w.items() if k != "place"} for w in work]
+    (b,) = al.build_alerts(record(work=legacy))
+    assert b.player_id == "fa4"
+
+
 def test_a_free_handcuff_alerts_and_a_held_one_does_not():
     cuff = {"team": "JAX", "starter": back("lead", "Lead", "other", 70.0), "starter_opps": 20,
             "backup": back("fa1", "Free One", "pool", 25.0), "committee": ""}
