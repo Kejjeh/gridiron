@@ -160,6 +160,49 @@ def test_openings_alert_once_per_vacated_role_and_only_above_the_bar():
     assert "Free One (he is #2" in a.lines[1] and "Free Three (he is #3" in a.lines[1]
 
 
+def opening(week, *vacated, team="JAX"):
+    work = [{"id": "fa1", "name": "Free One", "position": "RB", "team": team,
+             "kind": "opening", "weight": 2.69, "why": "a role opening at JAX RB: x; he is #2"}]
+    rec = record(work=work, vacated={"JAX:RB": list(vacated)})
+    (a,) = al.build_alerts({**rec, "week": week})
+    return a
+
+
+def test_an_opening_posts_once_while_the_same_player_is_out_not_once_a_week():
+    # Live defect (2026 weeks 12-16): the key carried the board's week, so 27
+    # of the 60 openings on the Alerts issue were the same player's same
+    # absence, sent again when the week rolled over (rule #8).
+    first = opening(13, "lead:wk12")
+    assert first.key == "opening:JAX:RB:s2026:lead:wk12"
+    sent = al.sent_keys([al.comment_body([first], built="x")])
+    assert al.new_alerts([opening(14, "lead:wk12")], sent) == [], "a new week is not news"
+    # ruled out in the game whose box score landed after the alert: his last
+    # line moves on one week, and it is still the same absence
+    assert al.new_alerts([opening(14, "lead:wk13")], sent) == []
+
+
+def test_a_second_absence_or_a_second_player_at_the_role_is_news():
+    sent = {"opening:JAX:RB:s2026:lead:wk12"}
+    again = opening(16, "lead:wk15")                       # he came back, and is out again
+    assert al.new_alerts([again], sent) == [again]
+    # another back goes down the SAME week: the weekly key hid this one
+    both = opening(13, "lead:wk12", "next:wk12")
+    assert al.new_alerts([both], sent) == [both]
+    # one comment records both players, so either alone is old from then on
+    sent |= al.sent_keys([al.comment_body([both], built="x")])
+    assert "opening:JAX:RB:s2026:next:wk12" in sent
+    assert al.new_alerts([both, opening(14, "next:wk12")], sent) == []
+
+
+def test_an_opening_joins_its_departures_across_team_spellings_and_old_records():
+    w = [{"id": "fa1", "name": "Free One", "position": "WR", "team": "LAR",
+          "kind": "opening", "weight": 2.0, "why": "a role opening at LA WR: x; y"}]
+    (a,) = al.build_alerts(record(work=w, vacated={"LA:WR": ["77:wk12"]}))
+    assert a.key == "opening:LAR:WR:s2026:77:wk12"
+    (b,) = al.build_alerts(record(work=w))                 # a record without the block
+    assert b.key == "opening:LAR:WR:s2026w13"
+
+
 def test_a_free_handcuff_alerts_and_a_held_one_does_not():
     cuff = {"team": "JAX", "starter": back("lead", "Lead", "other", 70.0), "starter_opps": 20,
             "backup": back("fa1", "Free One", "pool", 25.0), "committee": ""}

@@ -135,6 +135,11 @@ def test_the_backs_behind_the_opening_are_named_by_depth_chart_never_one_who_sit
     assert "not on Sleeper's depth chart" in got2["back4"][0]
 
 
+def test_the_watch_records_who_vacated_each_role_and_the_week_of_his_last_line():
+    w = watch([P("back2", "RB", "NOO")])
+    assert w.record()["vacated"] == {"NOO:RB": ["lead:wk8"]}
+
+
 def test_openings_rank_by_roles_vacated_not_raw_volume_so_qbs_do_not_crowd_the_list():
     sleeper = {"qb1": {"full_name": "Gone Passer", "position": "QB", "team": None},
                "qb2": {"full_name": "Backup Passer", "position": "QB", "team": "QBT",

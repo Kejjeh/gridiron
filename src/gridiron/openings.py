@@ -148,6 +148,14 @@ class Vacancy:
     name: str
     opps: float                 # his recent opportunities a game
     why: str                    # "ruled Out", "now with KC", "released (no team)"
+    last_week: int = 0          # the week of his last stat line
+
+    @property
+    def key(self) -> str:
+        """This absence: who, and the last week he played. It does not move
+        while he is out, except once, when the box score of the game he was
+        hurt in lands after the ruling (`gridiron.alerts` allows for that)."""
+        return f"{self.sleeper_id}:wk{self.last_week}"
 
     def describe(self) -> str:
         return f"{self.name} ({self.opps:.1f} opportunities a game) {self.why}"
@@ -190,7 +198,7 @@ def find_vacancies(sleeper_players: Mapping[str, Mapping[str, object]],
             continue
         name = str(rec.get("full_name") or "").strip() or f"sleeper id {sid}"
         out.setdefault((last.team, pos), []).append(
-            Vacancy(last.team, pos, normalize_id(sid), name, opps, why))
+            Vacancy(last.team, pos, normalize_id(sid), name, opps, why, last.week))
     for v in out.values():
         v.sort(key=lambda x: -x.opps)
     return out
