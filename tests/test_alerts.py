@@ -196,6 +196,32 @@ def test_a_collapse_alert_says_the_cause_is_not_known():
     assert "not known from box scores" in a.lines[0] and "FREE in your league" in a.lines[1]
 
 
+def test_alert_times_are_eastern_like_the_deadline_beside_them():
+    """2026-12-24: one alert read "until Fri 25 Dec 18:00 UTC" two lines above
+    "Deadline: ... 03:20 AM ET"; the first is 1 PM for the owner."""
+    built = datetime(2026, 12, 24, 9, 28, tzinfo=UTC)
+    assert al.eastern("free until Fri 25 Dec 18:00 UTC (his game)", built) \
+        == "free until Fri 25 Dec 01:00 PM ET (his game)"
+    assert al.eastern("until Sat 26 Dec 01:15 UTC", built) == "until Fri 25 Dec 08:15 PM ET"
+    assert al.eastern("since Wed 21 Oct 07:20 UTC", built) == "since Wed 21 Oct 03:20 AM ET", \
+        "October is on daylight time"
+    assert al.eastern("until Sun 03 Jan 18:00 UTC", built) == "until Sun 03 Jan 01:00 PM ET", \
+        "2027's January"
+    for odd in ("Mon 25 Dec 18:00 UTC", "Fri 31 Feb 18:00 UTC", "2026-12-24 09:28 UTC"):
+        assert al.eastern(odd, built) == odd, "not a date that fits: left in UTC, never guessed"
+    assert al.eastern("Fri 25 Dec 18:00 UTC", None) == "Fri 25 Dec 18:00 UTC"
+
+
+def test_every_alert_line_goes_out_in_eastern():
+    rec = record(handcuffs=[{"team": "JAX", "starter": back("lead", "Lead", "other"),
+                             "starter_opps": 20,
+                             "backup": back("fa1", "Free One", "pool",
+                                            waiver="a FREE AGENT until Sun 29 Nov 18:00 UTC")}])
+    (a,) = al.build_alerts(rec)
+    assert "a FREE AGENT until Sun 29 Nov 01:00 PM ET" in a.lines
+    assert not any("UTC" in x for x in a.lines)
+
+
 def test_trending_alerts_only_for_free_agents_in_this_league_and_the_top_n():
     trending = [{"player_id": "rostered", "count": 300000},
                 {"player_id": "fa2", "count": 200000}] + \
