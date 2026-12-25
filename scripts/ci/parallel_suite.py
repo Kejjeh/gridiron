@@ -5,13 +5,15 @@
 Every `tests/test_*.py` goes to exactly one pytest process, each with its own
 temporary directory. A part's output is printed whole when it fails and as its
 skips and totals when it passes. Exit 0 only when every part passed; a part
-that collects no test fails (pytest's own exit 5). Standard library only: the
-suite needs no plugin. CI runs this (.github/workflows/tests.yml); one process
+that collects no test fails (pytest's own exit 5), and so does one that stops
+before pytest's closing summary, whatever its exit code. Standard library only:
+the suite needs no plugin. CI runs this (.github/workflows/tests.yml); one process
 is still `python -m pytest`.
 """
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import time
@@ -19,6 +21,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 MAX_PARTS = 4
+#: pytest's last line. A test that ends the process with code 0 never prints it.
+SUMMARY = re.compile(r"^=+ .*\b(passed|skipped)\b.* in [\d.]+s\b.* =+$")
 
 
 def split(files: list[str], parts: int) -> list[list[str]]:
@@ -50,8 +54,10 @@ def main(argv: list[str] | None = None) -> int:
     for i, group, log, proc in running:
         code = proc.wait()
         text = log.read_text(encoding="utf-8", errors="replace")
-        print(f"[suite] part {i}: {len(group)} files, exit {code}", flush=True)
-        if code:
+        finished = bool(SUMMARY.match((text.rstrip().splitlines() or [""])[-1]))
+        print(f"[suite] part {i}: {len(group)} files, exit {code}"
+              + ("" if finished or code else ", but it stopped before the end"), flush=True)
+        if code or not finished:
             failed.append(i)
             print(text, flush=True)
         else:

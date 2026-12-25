@@ -36,7 +36,7 @@ def test_one_failing_part_fails_the_run_and_shows_its_log(suite, monkeypatch, tm
     def popen(cmd, *, stdout, **kw):
         code = left.pop(0)
         seen.append(cmd[-1])
-        stdout.write(f"boom {code}\n".encode() if code else b"1 passed in 0.1s\n")
+        stdout.write(f"boom {code}\n".encode() if code else b"=== 1 passed in 0.1s ===\n")
         return SimpleNamespace(wait=lambda: code)
     monkeypatch.setattr(suite, "REPO", tmp_path)
     monkeypatch.setattr(suite.subprocess, "Popen", popen)
@@ -49,3 +49,15 @@ def test_one_failing_part_fails_the_run_and_shows_its_log(suite, monkeypatch, tm
 def test_no_test_file_at_all_is_a_failure(suite, monkeypatch, tmp_path):
     monkeypatch.setattr(suite, "REPO", tmp_path)
     assert suite.main([]) == 2
+
+
+def test_a_part_that_stops_early_with_code_0_fails_the_run(suite, monkeypatch, tmp_path, capsys):
+    """A real pytest: its first file ends the process, so the second never runs."""
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_a.py").write_text("import os\ndef test_a(): os._exit(0)\n", "utf-8")
+    (tmp_path / "tests/test_b.py").write_text("def test_b(): pass\n", "utf-8")
+    monkeypatch.setattr(suite, "REPO", tmp_path)
+    assert suite.main(["1"]) == 1
+    assert "exit 0, but it stopped before the end" in capsys.readouterr().out
+    (tmp_path / "tests/test_a.py").write_text("def test_a(): pass\n", "utf-8")
+    assert suite.main(["1"]) == 0
