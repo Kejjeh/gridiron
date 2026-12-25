@@ -472,7 +472,10 @@ def test_the_post_route_holds_a_trend_sent_hours_ago(cli, capsys):
 
 @pytest.mark.parametrize("week,season_type,over", [
     (17, "regular", False), (17, "", False), (18, "regular", True), (18, "", True),
-    (1, "post", True)])
+    (1, "post", True), (1, "off", True),
+    # August: next season's pre-season is not the end of one, and an
+    # unrecognised word during the final must not silence every alert.
+    (1, "pre", False), (17, "a_new_word", False)])
 def test_after_the_league_s_last_week_one_closing_alert_replaces_all_others(
         cli, monkeypatch, week, season_type, over):
     """Week 18 and the NFL playoffs: the fantasy final was week 17, and every

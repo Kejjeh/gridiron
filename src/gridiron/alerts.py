@@ -325,10 +325,11 @@ def build_alerts(record: Mapping, *, trending: Sequence[Mapping] | None = None,
 def season_over(record: Mapping, season_type: str, last_week: int) -> Alert | None:
     """One closing alert, in place of every other, once the league has no
     week left to win: the board's week is past `last_week` (the league's
-    final), or Sleeper's state says the NFL is out of its regular season (its
-    week number then counts something else). None while the league is playing;
-    an empty `season_type` is unknown, and never ends a season by itself."""
-    if int(record.get("week") or 0) <= last_week and season_type in ("", "regular"):
+    final), or Sleeper's state says the NFL is past its regular season (its week
+    number then counts something else). Only the two words that mean "past" end
+    a season: "pre" is the next one starting, and an empty or unknown word is
+    not evidence, so the week alone decides."""
+    if int(record.get("week") or 0) <= last_week and season_type not in ("post", "off"):
         return None
     return Alert(f"season-over:s{record.get('season')}", "season",
                  "Season over: Gridiron alerts are paused",
