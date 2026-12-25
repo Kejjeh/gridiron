@@ -69,6 +69,19 @@ player id against freshness, slot eligibility, designation, placement and
 lock (the archive's ACTIONABLE is history, not authority), no live win odds,
 and a one-tap read-only refresh inside the artifact file itself.
 
+Injury TAGS (2026-12-25, `gridiron.designations`): read from Sleeper's weekly
+projection rows (`player.injury_status`; the feed `gridiron.shadow` already
+pulls, every build in the 3 h before a kickoff), dated 20 min before the fetch
+because Sleeper caches its answers; ids, names, teams and positions stay with
+the once-a-day player map. The 6 h game-day limit is unchanged and covers
+December Saturdays. A player the feed does not list is UNREAD once the map is
+past the limit: no number, never "healthy"; if his last tag would sit him, a
+starter gets a "check him in Sleeper" card. The page as a whole still reads
+FRESH, so code that uses ONE player's tag must ask `designations.unread`. A feed with too few players or
+tags is not used, and the gate judges the map's own age as before.
+`tests/test_designations.py` replays whole game days and fails if any
+kickoff's last board has no advice or tags from before the inactives.
+
 The page's NUMBER (2026-10-15, docs/research/STACK_SERVING.md): for a
 QB/RB/WR/TE whose pre-kickoff Sleeper projection is in the cache and under
 36 h old, `stack_v1` (the mix of advanced_v1 and that number, mean scale);

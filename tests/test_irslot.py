@@ -47,7 +47,7 @@ def test_an_activated_player_in_the_slot_is_a_trap_with_the_first_kickoff_as_dea
     a = traps[0]
     assert a.deadline == EARLY and not a.locked
     assert "no injury tag" in a.describe() and "before Sun 14:30 UTC" in a.describe()
-    assert "could not read" in traps[2].describe()
+    assert "could not read" in traps[2].describe() and "Unless" in traps[2].describe()
     late = ir_traps(slot[:1], now=EARLY + timedelta(minutes=5), roster_kickoffs=[EARLY, LATE])
     assert late[0].locked and "cannot be moved" in late[0].describe()
     assert late[0].deadline == LATE

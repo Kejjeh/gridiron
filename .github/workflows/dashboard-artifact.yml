@@ -39,8 +39,10 @@ name: Weekly dashboard artifact
 #     it. Sleeper's full player map is requested at most once per 24 h
 #     (docs.sleeper.com asks for that call "once per day at most";
 #     gridiron.sleeper.player_map_budget), by the first run after the 24 h
-#     mark, so on game days its designations are current for about six
-#     hours and the moves resting on them are withheld outside that, with a
+#     mark. Its injury tags cannot stay current through a game day, so they
+#     are renewed from the weekly projections feed (gridiron.designations),
+#     read at every build in the three hours before a kickoff; when that feed
+#     cannot be used the moves resting on them are withheld, with a
 #     check-in-Sleeper step. The request ledger rides the Actions cache
 #     below, which is not durable: a lost or unreadable ledger stops requests
 #     (RECOVERY NEEDED on the page) until a person dispatches this workflow

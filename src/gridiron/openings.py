@@ -39,6 +39,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from gridiron.designations import unread
 from gridiron.ids import nflverse_team, normalize_id
 
 #: Games (with a stat line) the volume test averages, and the weeks they
@@ -336,7 +337,7 @@ def risk_signal(sleeper_rec: Mapping[str, object], report_row: Mapping[str, obje
         return None
     if status and str(report_row.get("practice_status") or "").strip().lower() == DNP_PRACTICE:
         return KIND_DNP, f"{status} on the wk{int(week)} final injury report, and did not practise"
-    if tags_fresh and tag == SLEEPER_QUESTIONABLE:
+    if tags_fresh and not unread(sleeper_rec) and tag == SLEEPER_QUESTIONABLE:
         part = str(sleeper_rec.get("injury_body_part") or "").strip()
         return KIND_QUESTIONABLE, (f"Questionable on Sleeper{f' ({part})' if part else ''}"
                                    ", no final-report DNP: Questionable is not out, and most "

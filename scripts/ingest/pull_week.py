@@ -42,6 +42,7 @@ from gridiron.carryover import CARRIED_FORWARD
 from gridiron import grading
 from gridiron.freshness import CADENCES
 from gridiron.ids import CROSSWALK_URL
+from gridiron.lineup import kickoff_index
 from gridiron import livesync as ls
 from gridiron import propsfeed, shadow
 from gridiron.models import advanced as adv_model
@@ -289,7 +290,8 @@ def pull_shadow(manifest: ing.Manifest, now: datetime, force: bool, *,
     Best effort and outside the manifest: a failure is logged and nothing
     else changes, because the shadow gates nothing. The week is the one the
     league snapshot's Sleeper state names (never the wall clock). Reused for
-    `shadow.REFRESH_HOURS` so a burst of runs does not re-download it."""
+    `shadow.refresh_hours`: about two hours, and every build near a kickoff,
+    because the rows also carry the injury tags (gridiron.designations)."""
     snap = manifest.read_json("sleeper_league") or {}
     state = snap.get("state") if isinstance(snap, dict) else None
     try:
@@ -301,9 +303,12 @@ def pull_shadow(manifest: ing.Manifest, now: datetime, force: bool, *,
         print(f"  shadow_projections: skipped — Sleeper state week {week}")
         return
     directory = manifest.directory
-    if not force and shadow.is_fresh(directory, season=season, week=week, now=now):
+    index = kickoff_index(manifest.read_frame("schedules"), week)
+    hours = shadow.refresh_hours(index.kickoffs.values() if index else (), now)
+    if not force and shadow.is_fresh(directory, season=season, week=week, now=now,
+                                     hours=hours):
         print(f"  shadow_projections: week {week} fetched under "
-              f"{shadow.REFRESH_HOURS:g} h ago, reused")
+              f"{hours:g} h ago, reused")
         return
     try:
         blob = shadow.fetch_sleeper(season, week, now=now,
@@ -311,10 +316,10 @@ def pull_shadow(manifest: ing.Manifest, now: datetime, force: bool, *,
         shadow.write_shadow(directory, blob)      # a write error is this step's too
     except Exception as exc:                                  # noqa: BLE001
         print(f"  shadow_projections: FAILED {type(exc).__name__}: {exc} — the "
-              f"page is unaffected (shadow only)", file=sys.stderr)
+              f"page keeps the last feed, at its own age", file=sys.stderr)
         return
     print(f"  shadow_projections: week {week}, {len(blob['players'])} players "
-          f"(Sleeper, shadow only)")
+          f"projected, {len(blob['tags'])} with an injury-tag field (Sleeper)")
 
 
 def pull_props_feed(manifest: ing.Manifest, now: datetime, force: bool, *,
@@ -565,7 +570,7 @@ def main(argv: list[str] | None = None) -> int:
                  bootstrap=args.player_map_bootstrap)
     print("[pull] advanced-model inputs (read-only; gates nothing)")
     pull_model_inputs(manifest, args.season, now, args.force)
-    print("[pull] shadow projections (read-only; gates nothing)")
+    print("[pull] shadow projections and injury tags (read-only)")
     pull_shadow(manifest, now, args.force)
     print("[pull] player-props feed (best effort; the page falls back to the stack)")
     pull_props_feed(manifest, now, args.force)

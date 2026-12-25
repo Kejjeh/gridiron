@@ -342,6 +342,21 @@ def test_a_legal_pregame_swap_is_still_available_before_both_kickoffs(schedule, 
     assert d.capacity.open_starters == 1 and d.capacity.open_bench == 1
 
 
+@pytest.mark.parametrize("sid", ["5", "3"], ids=["moving_in", "moving_out"])
+@pytest.mark.parametrize("tag", [None, "Questionable"])
+def test_no_move_of_a_player_whose_tag_was_not_read_is_endorsed(schedule, tmp_path, sid, tag):
+    """The page's tags are current as a whole; his is not, and a blank one is
+    not a clean bill of health."""
+    players = {**PLAYERS, sid: {**PLAYERS[sid], "injury_status": tag,
+                                "tag_unread": "the feed does not list him"}}
+    d = _actions(schedule, tmp_path, players=players)
+    a = d.actions[0]
+    assert not a.available and "NOT CONFIRMED" in a.why and "all current" not in a.why
+    row = next(s for s in (*d.score.mine.starters, *d.score.mine.bench) if s.sleeper_id == sid)
+    assert row.injury_note == "the feed does not list him"
+    assert "status not confirmed" in gd._starter_li(row)
+
+
 # --- the archive's ACTIONABLE is history; every gate is re-run NOW
 
 @pytest.mark.parametrize("kw, name", [

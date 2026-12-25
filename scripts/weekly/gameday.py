@@ -24,6 +24,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from gridiron import designations
 from gridiron import ingest as ing
 from gridiron.freshness import Status
 from gridiron.gameday import GameFeed, build_gameday
@@ -31,6 +32,7 @@ from gridiron.league_config import (MY_SLEEPER_USERNAME, SEASON_YEAR,
                                     SETTINGS_VERIFIED)
 from gridiron.livesync import GAME_STATUS_NAME, current_snapshot
 from gridiron.paths import OUTPUTS, ensure_dirs
+from gridiron.shadow import read_shadow
 from gridiron.sleeper import find_owner_id, resolve_league_id
 
 #: Every source this page READS. If a value from a source reaches the page,
@@ -114,8 +116,11 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     sources = manifest.freshness_report(SOURCES, now=now, required_week=week)
+    # The newest injury tags in the cache, dated by when they were read.
+    players, sources, tag_read = designations.refresh(
+        manifest.read_json("sleeper_players") or {}, sources,
+        read_shadow(directory, season=state_season, week=week), now=now)
     by_name = {s.name: s for s in sources}
-    players = manifest.read_json("sleeper_players") or {}
     schedule = manifest.read_frame("schedules")
     feed = GameFeed.from_blob(manifest.read_json(GAME_STATUS_NAME), week=week,
                               freshness=by_name.get(GAME_STATUS_NAME), now=now)
@@ -143,6 +148,7 @@ def main(argv: list[str] | None = None) -> int:
     s = day.score
     print(f"{day.season} week {day.week} game day as of {now:%Y-%m-%d %H:%M UTC}")
     print("DEGRADED" if day.degraded else "All inputs current.")
+    print(tag_read.line())
     for n in day.notes:
         print(f"  - {n}")
     opp = f"roster #{s.opp.roster_id}" if s.opp else "no opponent"
