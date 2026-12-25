@@ -590,7 +590,3 @@ class GitHub:
     def comment(self, number: int, body: str) -> dict:
         return self._call("POST", f"/repos/{self.repo}/issues/{number}/comments",
                           {"body": body})
-
-
-def utcnow() -> datetime:
-    return datetime.now(timezone.utc)

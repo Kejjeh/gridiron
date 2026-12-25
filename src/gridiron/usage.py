@@ -152,16 +152,6 @@ def season_to_date(frame: pd.DataFrame,
     return agg.sort_values("points", ascending=False).reset_index(drop=True)
 
 
-def last_n_weeks(frame: pd.DataFrame, through_week: int, n: int = 3
-                 ) -> pd.DataFrame:
-    """Trailing-window usage, for the volume trend. Chronological by
-    construction: it reads weeks (through_week - n, through_week] and no
-    later week can leak in."""
-    lo = int(through_week) - int(n)
-    window = frame.loc[(frame["week"] > lo) & (frame["week"] <= int(through_week))]
-    return season_to_date(window)
-
-
 def weeks_present(frame: pd.DataFrame) -> Sequence[int]:
     if frame is None or len(frame) == 0 or "week" not in frame.columns:
         return ()

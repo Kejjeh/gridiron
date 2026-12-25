@@ -295,12 +295,6 @@ def validity_html() -> str:
             "<b id=\"validity-head\"></b> <span id=\"validity-text\"></span></div>")
 
 
-def snapshot_html() -> str:
-    """The snapshot-check strip and its banner, together (see the two
-    halves below: a page may place them apart)."""
-    return snapshot_strip_html() + snapshot_banner_html()
-
-
 def snapshot_banner_html() -> str:
     """The banner that appears when a newer build is published. Always
     placed where the reader will see it, never inside a disclosure."""

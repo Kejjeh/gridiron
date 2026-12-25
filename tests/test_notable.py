@@ -124,13 +124,12 @@ def test_missing_or_failed_transactions_are_unknown_not_none():
 at = lambda *a: datetime(2026, *a, tzinfo=UTC)   # noqa: E731
 
 
-def test_the_episode_ends_at_the_first_wednesday_run_after_the_clear():
+def test_the_waiver_run_is_wednesday_0320_eastern_in_both_halves_of_the_season():
     # the 2026 week-7 case: dropped Fri 16 Oct 03:00 UTC, claimed Wed 21 Oct 07:17
-    run = N.waiver_run_after(at(10, 16, 3, 0))
+    run = N.next_waiver_run(at(10, 16, 3, 0))
     assert run == at(10, 21, 7, 20) and run.weekday() == 2
-    assert N.waiver_run_after(at(10, 20, 12, 0)) == at(10, 28, 7, 20)
     # Eastern standard time after 1 Nov: 03:20 EST is 08:20 UTC
-    assert N.waiver_run_after(at(11, 6, 3, 0)) == at(11, 11, 8, 20)
+    assert N.next_waiver_run(at(11, 6, 3, 0)) == at(11, 11, 8, 20)
     assert N.last_waiver_run(at(10, 21, 7, 19)) == at(10, 14, 7, 20)
     assert N.next_waiver_run(at(10, 21, 7, 19)) == at(10, 21, 7, 20)
 

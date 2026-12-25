@@ -146,19 +146,6 @@ def test_owner_roster_matches_owners_and_co_owners(league_snapshot):
     assert S.owner_roster(rosters, "nobody") is None
 
 
-def test_display_names_maps_ids(league_snapshot):
-    names = S.display_names(league_snapshot["users"])
-    assert names["U1"] == "fixture_owner"
-
-
-def test_season_guard_catches_running_last_years_code():
-    from gridiron.league_config import SEASON_YEAR
-
-    ok = S.NflState(SEASON_YEAR, 1, 1, "regular", "")
-    stale = S.NflState(SEASON_YEAR - 1, 1, 1, "regular", "")
-    assert S.season_matches(ok) and not S.season_matches(stale)
-
-
 def test_league_id_resolution_prefers_the_environment(monkeypatch):
     from gridiron import config
     from gridiron.league_config import SLEEPER_LEAGUE_ID

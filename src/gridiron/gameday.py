@@ -1564,12 +1564,6 @@ def _origin(url: object) -> str:
     return f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else "'none'"
 
 
-def _pill(state: str) -> str:
-    cls = {NOT_STARTED: "info", PLAYING: "ok", FINAL: "", SUSPENDED: "warn",
-           CANCELED: "warn", UNKNOWN: "warn", EMPTY: "bad"}.get(state, "")
-    return f"<span class=\"pill {cls}\">{_e(state)}</span>"
-
-
 def _starter_li(s: StarterView, *, show_lock: bool = True) -> str:
     pts = ("<span class=\"pts unk\">—</span>" if s.empty or s.points is None
            else f"<span class=\"pts\">{s.points:.2f}</span>")

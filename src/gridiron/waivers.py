@@ -225,11 +225,6 @@ class Candidate:
     drop_check: str = ""
     capacity_check: str = ""
 
-    @property
-    def is_move(self) -> bool:
-        return self.verdict == LINEUP
-
-
 @dataclass(frozen=True)
 class PositionCoverage:
     """How much of the pool at one position the board actually looked at."""

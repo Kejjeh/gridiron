@@ -7,7 +7,7 @@ import pytest
 
 from gridiron.ids import Crosswalk, normalize_id
 from gridiron.usage import (EFFICIENCY_COLUMNS, VOLUME_COLUMNS, attach_snaps,
-                            last_n_weeks, player_weeks, score_frame,
+                            player_weeks, score_frame,
                             season_to_date, weeks_present)
 
 
@@ -109,16 +109,6 @@ class TestChronologicalBoundary:
 
     def test_through_week_none_reads_everything(self):
         assert season_to_date(self._pw()).iloc[0].games == 3
-
-    def test_a_trailing_window_cannot_see_past_its_right_edge(self):
-        window = last_n_weeks(self._pw(), through_week=2, n=2)
-        assert window.iloc[0].games == 2
-        assert window.iloc[0].points == pytest.approx(30.0)
-
-    def test_a_trailing_window_drops_weeks_before_its_left_edge(self):
-        window = last_n_weeks(self._pw(), through_week=3, n=1)
-        assert window.iloc[0].games == 1
-        assert window.iloc[0].points == pytest.approx(40.0)
 
 
 def test_an_empty_frame_aggregates_to_an_empty_frame():
