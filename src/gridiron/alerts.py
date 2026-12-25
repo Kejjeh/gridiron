@@ -141,8 +141,8 @@ def build_alerts(record: Mapping, *, trending: Sequence[Mapping] | None = None,
     watch = _m(record.get("watch"))
     drop = drop_hint(record)
     stale = bool(record.get("degraded"))
-    tail = tuple(x for x in (
-        ("This build is DEGRADED (stale inputs): who is free is UNVERIFIED." if stale else ""),
+    warn = ("This build is DEGRADED (stale inputs): who is free is UNVERIFIED.",) if stale else ()
+    tail = warn + tuple(x for x in (
         deadline, drop, "Check his Sleeper card before any claim.") if x)
 
     for r in watch.get("risk") or ():
@@ -270,9 +270,14 @@ def build_alerts(record: Mapping, *, trending: Sequence[Mapping] | None = None,
                           f"reacting to something: read his news before you bid.",) + tail,
                          PRIORITY_DEFAULT, sid))
 
+    # the claim lines (deadline, drop, "before any claim") only when the news
+    # names a free backup: with the owner's own player, or a backup somebody
+    # holds, there is nobody to claim. Where a named backup is still rests on
+    # the snapshot, so a stale board says so either way.
     for n in news or ():
         out.append(Alert(f"news:{n.article_id}", "news", f"Injury news: {n.headline}",
-                         tuple(x for x in (n.description, n.where, n.url) if x) + tail,
+                         tuple(x for x in (n.description, n.where, n.url) if x)
+                         + (tail if n.free_backup else warn if n.names_backup else ()),
                          PRIORITY_HIGH if n.free_backup else PRIORITY_DEFAULT, n.player_id))
     return out
 
@@ -304,6 +309,7 @@ class NewsItem:
     player_id: str              # Sleeper id of the player the item tags
     where: str = ""             # e.g. "he is on your roster" / "next back: X (free)"
     free_backup: bool = False
+    names_backup: bool = False
 
 
 def parse_news(payload: Mapping, *, espn_to_sleeper: Mapping[str, str]) -> list[dict]:
@@ -342,7 +348,8 @@ def parse_news(payload: Mapping, *, espn_to_sleeper: Mapping[str, str]) -> list[
 def news_items(parsed: Iterable[Mapping], record: Mapping) -> list[NewsItem]:
     """Keep the injury items that matter to this league: a player on the
     owner's roster, or a starter on the board's handcuff map (his backup is
-    named, and flagged when free). Everything else is dropped silently."""
+    named, and flagged when free; the owner's own starter names his too).
+    Everything else is dropped silently."""
     mine = {str(_m(p).get("sleeper_id")) for p in record.get("roster") or ()}
     cuffs = {}
     for h in _m(record.get("watch")).get("handcuffs") or ():
@@ -351,17 +358,17 @@ def news_items(parsed: Iterable[Mapping], record: Mapping) -> list[NewsItem]:
     out = []
     for a in parsed:
         for sid in a.get("sleeper_ids") or ():
-            if sid in mine:
-                out.append(NewsItem(a["id"], a["headline"], a["description"], a["url"], sid,
-                                    "He is on your roster: check your lineup."))
-                break
-            if sid in cuffs:
-                b = cuffs[sid]
-                where = (f"Next back: {b.get('name')} — {_where(b)}" if b
-                         else "Next back: UNKNOWN")
-                out.append(NewsItem(a["id"], a["headline"], a["description"], a["url"], sid,
-                                    where, b.get("holder") == "pool"))
-                break
+            if sid not in mine and sid not in cuffs:
+                continue
+            b = cuffs.get(sid)
+            where = ["He is on your roster: check your lineup."] if sid in mine else []
+            if b:
+                where.append(f"Next back: {b.get('name')} — {_where(b)}")
+            elif b is not None:
+                where.append("Next back: UNKNOWN")
+            out.append(NewsItem(a["id"], a["headline"], a["description"], a["url"], sid,
+                                " ".join(where), bool(b) and b.get("holder") == "pool", bool(b)))
+            break
     return out
 
 

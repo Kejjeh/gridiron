@@ -244,6 +244,45 @@ def test_news_is_kept_only_for_the_owner_s_players_and_mapped_starters():
     (a, b) = al.build_alerts(record(handcuffs=[]), news=items)
     assert a.key == "news:1" and a.priority == al.PRIORITY_HIGH
     assert "https://espn.example/1" in a.lines
+    assert any("drop to check" in x for x in a.lines), "a free back: who to drop for him"
+
+
+def test_news_on_the_owner_s_own_starter_names_his_next_back():
+    """2026-12-11 and 12-13: the owner's lead back was hurt, then inactive,
+    and neither alert said who was next or whether he was free."""
+    parsed = al.parse_news(news_payload(article(1, "Mine Starter inactive", 100)),
+                           espn_to_sleeper=XWALK)
+    for holder, says, claim in (("pool", "FREE in your league", True),
+                                ("yours", "on your roster", False),
+                                ("other", "held by another manager", False)):
+        rec = record(handcuffs=[{"team": "DET", "starter": back("m3", "Mine Starter", "yours"),
+                                 "starter_opps": 20, "backup": back("b", "Next Up", holder)}])
+        (n,) = al.news_items(parsed, rec)
+        assert n.where.startswith("He is on your roster: check your lineup. Next back: Next Up")
+        assert says in n.where.split("Next back:")[1] and n.free_backup is claim
+        assert n.names_backup
+    rec = record(handcuffs=[{"team": "DET", "starter": back("m3", "Mine Starter", "yours"),
+                             "starter_opps": 20, "backup": None}])
+    (n,) = al.news_items(parsed, rec)
+    assert n.where.endswith("Next back: UNKNOWN") and not n.free_backup and not n.names_backup
+
+
+STALE = "This build is DEGRADED (stale inputs): who is free is UNVERIFIED."
+
+
+@pytest.mark.parametrize("degraded", [False, True])
+@pytest.mark.parametrize("news", [
+    al.NewsItem("1", "Mine Starter ruled out", "", "u", "m3", "He is on your roster."),
+    al.NewsItem("1", "Lead out", "", "u", "lead", "Next back: B — held by another manager",
+                names_backup=True)])
+def test_news_with_nobody_free_carries_no_claim_advice(news, degraded):
+    """13 of the first 21 news alerts told the owner whom to drop and when
+    claims run, about his own player or a backup another manager holds. A
+    stale board still says that where the backup is may be wrong."""
+    rec = {**record(), "degraded": degraded}
+    (a,) = [x for x in al.build_alerts(rec, news=[news], deadline="Deadline: Wed.")
+            if x.kind == "news"]
+    assert a.lines == (news.where, "u") + ((STALE,) if degraded and news.names_backup else ())
 
 
 # --------------------------------------------------- 4. transitions only
@@ -275,6 +314,13 @@ def test_a_trend_is_not_sent_again_when_the_board_s_week_turns_over():
         "only the repeated trend is held: another player and another kind still go"
     quiet = timedelta(hours=al.TREND_QUIET_HOURS)
     assert al.drop_running_trends(fresh, [body], monday + quiet) == fresh, "a later wave is news"
+
+
+def test_another_kind_sent_today_never_holds_a_player_s_first_trend():
+    now = datetime(2026, 12, 15, 5, 15, tzinfo=UTC)
+    volume = al.Alert("volume:9754:s2026", "volume", "V", ("x",), 3, "9754")
+    body = al.comment_body([volume], built=now.isoformat())
+    assert al.drop_running_trends([_trend("9754", 15)], [body], now) == [_trend("9754", 15)]
 
 
 def test_only_a_comment_s_own_first_line_dates_a_trend():
