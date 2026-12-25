@@ -84,7 +84,8 @@ the player's kickoff is never stacked (the grader's own pre-kickoff rule).
   (`issues: write`, stdlib only) posts NEW keys to the "Gridiron alerts" issue and ntfy
   (`GRIDIRON_NTFY_TOPIC`). The issue's comment markers are the dedupe ledger, never the cache.
 - `post --test` / dispatch `alert_test` is the delivery test; `status` is the health route.
-- Research only: an alert names a drop to check and the deadline; nothing is submitted.
+- Research only: an alert names a drop to check and the deadline (injury news: only when it
+  names a free backup); nothing is submitted.
 - 2026-12-04: the watch's notable rows (`alert` true) post too, key `notable:{id}:{when}`; a
   league drop is notable when he had a real role in his last 2 weeks (`notable.DROP_ROLE_*`,
   volume only; thresholds an owner decision). ROS rows flag `no game since wkN` (`ros.IDLE_FLAG_GAMES`).
