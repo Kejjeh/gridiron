@@ -27,7 +27,7 @@ from pathlib import Path
 import pandas as pd
 
 from gridiron import ingest as ing
-from gridiron import props, propsfeed
+from gridiron import designations, props, propsfeed
 from gridiron import ros
 from gridiron.dashboard import build_dashboard
 from gridiron.freshness import WeekContext
@@ -254,6 +254,9 @@ def main(argv: list[str] | None = None) -> int:
         stats_weeks=weeks_present(weekly) if weekly is not None else (),
         kickoffs=kickoffs_for(schedule, report_week), now=now)
     sources = manifest.freshness_report(SOURCES, now=now, required_week=report_week)
+    # The newest injury tags in the cache, dated by when they were read.
+    shadow = read_shadow(directory, season=state_season, week=report_week)
+    players, sources, tag_read = designations.refresh(players, sources, shadow, now=now)
 
     cross_path = manifest.file("crosswalk")
     crosswalk = Crosswalk.from_csv(cross_path) if cross_path else Crosswalk({}, {})
@@ -310,9 +313,8 @@ def main(argv: list[str] | None = None) -> int:
         # A player-map budget that needs a person (RECOVERY NEEDED) is said on
         # the page, not only in the pull step's log.
         extra_notes=(player_map_status_note(directory),),
-        # Sleeper's projection for the same players, recorded for weekly
-        # grading only — not a manifest source, gates nothing (gridiron.shadow).
-        shadow=read_shadow(directory, season=state_season, week=report_week),
+        # Sleeper's projection for the same players (gridiron.shadow).
+        shadow=shadow,
         advanced=advanced,
         # The free-agent watch only (gridiron.notable): last season's box
         # scores and who is on an NFL reserve list. Neither feeds a projection.
@@ -337,6 +339,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{ctx.headline()} | evidence boundary wk{ctx.evidence_boundary}")
     print("DEGRADED" if dash.degraded else "All inputs current.")
     print(f"projection model: {advanced.status}")
+    print(tag_read.line())
     detail = (dash.contenders or {}).get("market_v1_detail") or {}
     if market_error:
         said = f"week-{report_week} prop file unreadable ({market_error})"

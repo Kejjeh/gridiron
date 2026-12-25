@@ -12,14 +12,16 @@ BEFORE kickoff. This module captures it:
     and scores each projected stat line with the league's own rules
     (`gridiron.scoring.fantasy_points`, rule #2);
   * the pull step writes it beside the cache as `shadow_projections.json`
-    — NOT a manifest source: it gates nothing and can never degrade the page;
+    — NOT a manifest source: a missing file never degrades the page;
   * the dashboard copies the numbers for rostered and available players into
     the decision record, each flagged with whether it was captured before
     that player's kickoff;
   * `scripts/weekly/grade_week.py` scores ours, the shadow and their average
     on the same players against actual points, every week.
 
-Nothing reads the shadow to project, rank, gate or recommend. Ids: Sleeper's
+The rows also carry each player's injury tag, kept for every row whether or
+not it is projected (`tags`): `gridiron.designations` puts them on the page,
+where they gate the moves. Ids: Sleeper's
 projections are keyed by Sleeper id, and the record joins them to players
 the page already resolved through the crosswalk (rule #3).
 """
@@ -31,6 +33,7 @@ from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from gridiron.designations import row_tag
 from gridiron.ids import normalize_id
 from gridiron.scoring import fantasy_points
 from gridiron.sleeper import Fetch, http_fetch
@@ -42,6 +45,10 @@ URL = ("https://api.sleeper.app/projections/nfl/{season}/{week}"
 POSITIONS = ("QB", "RB", "WR", "TE", "K", "DEF")
 #: A shadow younger than this is reused by the next pull instead of fetched.
 REFRESH_HOURS = 2.0
+#: ...except inside this many hours before a kickoff, when every build reads it
+#: again: teams name their inactives about 90 minutes before the game.
+KICKOFF_REFRESH_HOURS = 0.2
+KICKOFF_LEAD_HOURS = 3.0
 
 #: Sleeper projected-stat key -> the nflverse column `fantasy_points` reads.
 STAT_MAP = {
@@ -102,6 +109,7 @@ def fetch_sleeper(season: int, week: int, *, fetch: Fetch = http_fetch,
     """One week of Sleeper projections for every position (K and DEF too), scored. Raises when
     no position returned anything, so a failed fetch is never a blank file."""
     players: dict[str, dict] = {}
+    tags: dict[str, tuple[str, str]] = {}
     for pos in POSITIONS:
         for row in fetch(URL.format(season=season, week=week, pos=pos)) or []:
             if not isinstance(row, Mapping):
@@ -109,6 +117,9 @@ def fetch_sleeper(season: int, week: int, *, fetch: Fetch = http_fetch,
             sid = normalize_id(row.get("player_id"))
             stats = row.get("stats") if isinstance(row.get("stats"), Mapping) else {}
             pts = _SCORERS.get(pos, score_projection)(stats)
+            tag = row_tag(row)
+            if sid and tag is not None:
+                tags[sid] = tag
             if not sid or pts is None:
                 continue
             players[sid] = {"points": pts, "position": pos,
@@ -118,7 +129,8 @@ def fetch_sleeper(season: int, week: int, *, fetch: Fetch = http_fetch,
         raise RuntimeError(f"Sleeper returned no projections for {season} week {week}")
     stamp = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     return {"source": SOURCE, "season": int(season), "week": int(week),
-            "fetched_at": stamp.isoformat(timespec="seconds"), "players": players}
+            "fetched_at": stamp.isoformat(timespec="seconds"), "players": players,
+            "tags": tags}
 
 
 def write_shadow(directory: Path, blob: Mapping[str, object]) -> Path:
@@ -150,6 +162,11 @@ def read_shadow(directory: Path, *, season: int, week: int) -> dict | None:
              for k, v in players.items() if isinstance(v, Mapping)}
     blob["players"] = {k: v for k, v in clean.items()
                        if k and v["points"] is not None}
+    tags = blob.get("tags")
+    # None (never {}) when the file predates tags or holds something else.
+    blob["tags"] = None if not isinstance(tags, Mapping) else {
+        normalize_id(k): (str(v[0]), str(v[1])) for k, v in tags.items()
+        if normalize_id(k) and isinstance(v, (list, tuple)) and len(v) == 2}
     blob["fetched_at_dt"] = fetched
     return blob
 
@@ -157,7 +174,15 @@ def read_shadow(directory: Path, *, season: int, week: int) -> dict | None:
 def is_fresh(directory: Path, *, season: int, week: int, now: datetime,
              hours: float = REFRESH_HOURS) -> bool:
     blob = read_shadow(directory, season=season, week=week)
-    return blob is not None and now - blob["fetched_at_dt"] < timedelta(hours=hours)
+    return blob is not None and blob["tags"] is not None \
+        and now - blob["fetched_at_dt"] < timedelta(hours=hours)
+
+
+def refresh_hours(kickoffs: Iterable[datetime], now: datetime) -> float:
+    """How old the feed may be before this build reads it again."""
+    lead = timedelta(hours=KICKOFF_LEAD_HOURS)
+    return (KICKOFF_REFRESH_HOURS if any(now <= k <= now + lead for k in kickoffs)
+            else REFRESH_HOURS)
 
 
 def shadow_block(blob: Mapping[str, object] | None,

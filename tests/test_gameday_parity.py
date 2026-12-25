@@ -93,6 +93,8 @@ CASES = {
     "players_stale": {"players_fresh": False},
     "out": {"players": {**T.PLAYERS, "5": {**T.PLAYERS["5"], "injury_status": "Out"}}},
     "doubtful": {"players": {**T.PLAYERS, "5": {**T.PLAYERS["5"], "injury_status": "Doubtful"}}},
+    "tag_unread": {"players": {**T.PLAYERS, "1": {**T.PLAYERS["1"], "injury_status":
+                                                  "Questionable", "tag_unread": "not listed"}}},
     "ineligible": {"players": {**T.PLAYERS, "5": {**T.PLAYERS["5"], "position": "RB"}}},
     "multi_position": {"players": {**T.PLAYERS, "5": {**T.PLAYERS["5"], "position": "RB",
                                                       "fantasy_positions": ["RB", "WR"]}}},
@@ -137,3 +139,25 @@ def test_the_script_sees_the_same_deadline_and_future_record_gates(schedule, tmp
 
 
 schedule = T.schedule
+
+
+@pytest.mark.skipif(NODE is None, reason="no Node runtime on this machine")
+def test_the_script_tightens_its_limits_on_the_same_days_as_the_build(tmp_path):
+    """Every noon and 11 PM ET of a season, December Saturdays included."""
+    from datetime import datetime, timedelta
+    from gridiron.freshness import CADENCES, LEAGUE_TZ
+    cad = CADENCES["sleeper_players"]
+    first = datetime(2026, 9, 9, 12, tzinfo=LEAGUE_TZ)
+    times = [first + timedelta(days=d, hours=h) for d in range(160) for h in (0, 11)]
+    body = gd._JS[gd._JS.index("function etWeekday("):gd._JS.index("function sourceState(")]
+    runner = tmp_path / "limits.js"
+    runner.write_text(
+        f"const D={{league_tz:'{LEAGUE_TZ.key}'}};\n{body}\nconst src="
+        + json.dumps({"max_age_hours": cad.max_age_hours,
+                      "gameday_max_age_hours": cad.gameday_max_age_hours})
+        + f";\nprocess.stdout.write(JSON.stringify("
+          f"{json.dumps([int(t.timestamp() * 1000) for t in times])}"
+          f".map(function(t){{ return limitHours(src,t); }})));", "utf-8")
+    proc = subprocess.run([NODE, str(runner)], capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout) == [cad.limit_for(t) for t in times]

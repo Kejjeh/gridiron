@@ -68,7 +68,14 @@ _WEEKDAY_SHAPE = {
 
 
 def day_shape(now: datetime) -> DayShape:
-    return _WEEKDAY_SHAPE[now.astimezone(LEAGUE_TZ).weekday()]
+    """The shape of `now`'s day in ET. Once the college season ends, in
+    mid-December, the NFL also plays on Saturdays; a planning day's 24 h limit
+    would call the evening before's injury tags current at those kickoffs.
+    `gridiron.gameday`'s script mirrors this rule."""
+    local = now.astimezone(LEAGUE_TZ)
+    if local.weekday() == 5 and ((local.month == 12 and local.day >= 15) or local.month <= 2):
+        return DayShape.GAMEDAY
+    return _WEEKDAY_SHAPE[local.weekday()]
 
 
 @dataclass(frozen=True)
@@ -101,19 +108,17 @@ class Cadence:
 CADENCES: dict[str, Cadence] = {
     "sleeper_league": Cadence("sleeper_league", max_age_hours=24.0,
                               gameday_max_age_hours=6.0, forward_looking=True),
-    # This cadence judges the DESIGNATIONS the player map carries, not its
-    # identity fields. The map is fetched at most once a day (Sleeper's own
-    # ask; gridiron.sleeper.player_map_budget), and ids, names, teams and
-    # positions are served from it whatever its age. `injury_status` is the
-    # one field in the cache that can flip an hour before kickoff; it is not
-    # week-keyed, so the pull time is the only date it has. 6h on a gameday
-    # because "Questionable at Friday's practice" is not a statement about
-    # Sunday at 1pm. With one request a day that means the designations are
-    # current for about six hours of each game day and the moves resting on
-    # them are WITHHELD the rest of it, with a check-in-Sleeper step. That is
-    # the honest outcome: no documented free source is fresher (nflverse's
-    # injury table updates once a day at 07:00 UTC), and widening this limit
-    # to fit the budget would present a day-old status as current.
+    # This cadence judges the DESIGNATIONS, not the player map's identity
+    # fields: ids, names, teams and positions are served from the map whatever
+    # its age. `injury_status` is the one field in the cache that can flip an
+    # hour before kickoff; it is not week-keyed, so the time it was read is
+    # the only date it has. 6h on a gameday because "Questionable at Friday's
+    # practice" is not a statement about Sunday at 1pm. The map is fetched at
+    # most once a day (Sleeper's own ask; gridiron.sleeper.player_map_budget)
+    # and cannot meet that through a day's last kickoff, so the tags are read
+    # from the projections feed too and dated by whichever read is newer
+    # (gridiron.designations). When neither is inside the limit the moves
+    # resting on them are WITHHELD, with a check-in-Sleeper step.
     "sleeper_players": Cadence("sleeper_players", max_age_hours=24.0,
                                gameday_max_age_hours=6.0),
     "injuries": Cadence("injuries", max_age_hours=48.0,

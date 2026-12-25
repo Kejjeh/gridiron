@@ -70,6 +70,7 @@ from gridiron.lineup import (
 from gridiron.projection import (
     BASELINE_LABEL, Projection, abstain, build_evidence, project,
 )
+from gridiron.designations import unread
 from gridiron.irslot import ir_traps
 from gridiron.notable import (ALERT_HOURS, MARKET_CAP, NOTABLE_CAP, WORK_CAP, FreeAgentWatch,
                               PreviousWatch, build_watch, league_drops, market_ranks,
@@ -671,8 +672,8 @@ def build_dashboard(*, context: WeekContext, sources: Sequence[SourceFreshness],
         cover = team_report_covered(injuries_cover, reported, team)
         note = availability(gid, rec, inj, report_week=week,
                             covers_report_week=cover,
-                            designation_fresh=designation_fresh,
-                            designation_reason=designation_reason)
+                            designation_fresh=designation_fresh and not unread(rec),
+                            designation_reason=unread(rec) or designation_reason)
         avail = "n/a (team defense)" if dst else note.describe()
         # No game row and no declared or proven bye: UNKNOWN, not projected. A
         # designation that already rules him out still wins (withheld at 0
@@ -696,7 +697,7 @@ def build_dashboard(*, context: WeekContext, sources: Sequence[SourceFreshness],
                 proj = proj.withheld(
                     f"designated {note.designation}: projected 0"
                     + ("" if note.designation_fresh else
-                       f" — from a STALE player pull ({designation_reason}); verify"))
+                       f" — from a STALE player pull ({note.designation_reason}); verify"))
             elif desig in ("QUESTIONABLE", "DOUBTFUL"):
                 flags.append(f"{note.designation.upper()} — projection NOT adjusted "
                              f"(rule #11); verify before kickoff")
@@ -706,7 +707,7 @@ def build_dashboard(*, context: WeekContext, sources: Sequence[SourceFreshness],
             if game is NO_SCHEDULE:
                 flags.append("no schedule: opponent and line unknown")
             if proj.usable and not proj.is_withheld:
-                absent = feed_absence(shadow, sid, pos, lk.kickoff, now)
+                absent = feed_absence(shadow, sid, pos, lk.kickoff, now) or unread(rec)
                 if absent:
                     proj = abstain(absent, *proj.reasons)
         if not lk.known:
@@ -799,9 +800,11 @@ def build_dashboard(*, context: WeekContext, sources: Sequence[SourceFreshness],
             p = p.withheld(BYE_REASON)
         if p.usable and desig in WITHHOLD_DESIGNATIONS:
             p = p.withheld(f"designated {rec.get('injury_status')}: projected 0"
-                           + ("" if designation_fresh else " (STALE player pull)"))
+                           + ("" if designation_fresh and not unread(rec)
+                              else " (STALE player pull)"))
         if p.usable and not p.is_withheld:
-            absent = feed_absence(shadow, sid, pos, lock_state(team, kickoffs, now).kickoff, now)
+            absent = feed_absence(shadow, sid, pos, lock_state(team, kickoffs, now).kickoff,
+                                  now) or unread(rec)
             if absent:
                 p = abstain(absent, *p.reasons)
         return p
@@ -1798,8 +1801,7 @@ def action_desk(actions: Sequence[Action], gate: ActionGate, *,
         who = ", ".join(a.names) or "the players in this move"
         return (f"open {who} in Sleeper and read the status tag beside each name "
                 f"(Q, D, O, IR or none): this page's designations come from the "
-                f"once-a-day player map pulled {designations_as_of}, older than the "
-                f"gate allows")
+                f"Sleeper data read {designations_as_of}, older than the gate allows")
 
     def item(a: Action, label: str, tone: str) -> DeskItem:
         if label == "LINEUP MOVE":
@@ -3314,8 +3316,7 @@ window.gridironRadar={apply:apply,reveal:reveal,state:function(){ return state; 
 """
 
 
-_SOURCE_WORDS = {"sleeper_league": "league snapshot", "sleeper_players": "designations "
-                 "(once-a-day player map)", "injuries": "injury report", "schedules": "schedule",
+_SOURCE_WORDS = {"sleeper_league": "league snapshot", "sleeper_players": "injury tags", "injuries": "injury report", "schedules": "schedule",
                  "weekly_stats": "box scores", "snap_counts": "snap counts"}
 
 
@@ -3563,7 +3564,7 @@ def render_html(d: Dashboard, *, include_names: bool = True) -> str:
         + theme.age_span("Projections", iso("weekly_stats"),
                          f"box scores through week {ctx.stats_through}, pulled {when('weekly_stats')}")
         + theme.age_span("Designations", iso("sleeper_players"),
-                         when("sleeper_players") + " (once-a-day player map)")
+                         when("sleeper_players") + " (Sleeper's injury tags)")
         + theme.age_span("Page built", generated_iso,
                          d.generated.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))
         + "</div>"
