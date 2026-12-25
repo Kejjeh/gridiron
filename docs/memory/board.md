@@ -23,7 +23,8 @@ last 3 games average a starter's snaps AND opportunities (RB 40%/10, WR
 65%/6, TE 60%/4), and the 2 pool players highest on Sleeper's depth chart
 behind a role vacated THIS week (recent work, last line within 2 weeks, by a
 player Sleeper designates Out/IR/PUP/SUS/NA/Doubtful — never Questionable —
-or lists on another team or none). Ids through the crosswalk only. A row
+or lists on another team or none), next man up first (record `place`: both
+carry the same `weight`). Ids through the crosswalk only. A row
 alerts 48 h from first seen against a comparable record carrying
 `work_since`; a legacy record alerts nothing.
 
