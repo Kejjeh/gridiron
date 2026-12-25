@@ -54,6 +54,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from gridiron.designations import unread
 from gridiron.ids import normalize_id
 from gridiron.league_config import (DEFAULT_SCORING, WAIVER_CLEAR_DAYS,
                                     WAIVER_CLEAR_WEEKDAY, ScoringRules)
@@ -450,6 +451,8 @@ def _status(p: Player, sleeper: Mapping[str, object], reserve: set[str] | None,
     tag = str(sleeper.get("injury_status") or "")
     if tag:
         bits.append(f"Sleeper: {tag}")
+    if unread(sleeper):
+        bits.append("tag not confirmed: check him in Sleeper")
     if reserve is not None and p.gsis_id and p.gsis_id in reserve:
         bits.append("on an NFL reserve list (RES/EXE"
                     + (f", week-{reserve_week} roster)" if reserve_week else ")"))

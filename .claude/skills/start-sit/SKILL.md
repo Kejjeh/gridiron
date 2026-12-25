@@ -34,11 +34,12 @@ description: Decide this week's lineup from the published Gridiron record — th
 
 ## Freshness
 
-Designations come from Sleeper's player map, requested at most once a day;
-on game days the page allows 6 h, so by kickoff the lineup gate is usually
-WITHHELD. Then every swap is "check in Sleeper first": read both players'
-status tags, and act before the deadline. Final inactives come about 90
-minutes before kickoff.
+Injury tags come from Sleeper's projections feed, read again at every build
+in the three hours before a kickoff (`gridiron.designations`); the page
+prints how old they are and allows 6 h on a game day. When the lineup gate is
+WITHHELD the feed could not be used, and every swap is "check in Sleeper
+first": read both players' status tags, and act before the deadline. Final
+inactives come about 90 minutes before kickoff.
 
 ## Never
 

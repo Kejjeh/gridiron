@@ -37,14 +37,17 @@ class IrTrap:
     locked: bool                # his own game has kicked off: he cannot be moved now
 
     def describe(self) -> str:
-        tag = ("a tag this build could not read (player map missing him)" if self.tag == "?"
-               else f"tagged {self.tag}" if self.tag else "no injury tag")
+        tag = f"tagged {self.tag}" if self.tag else "no injury tag"
         when = ("his game has kicked off, so he cannot be moved until it ends; Sleeper "
                 "blocks every lineup move until then" if self.locked else
                 "move him to the bench before "
                 + (self.deadline.strftime("%a %H:%M UTC") if self.deadline else
                    "the first kickoff of your players")
                 + ", or Sleeper blocks every lineup move, add and drop")
+        if self.tag == "?":
+            return (f"{self.name} is in your IR slot and this build could not read his "
+                    f"injury tag: open his card in Sleeper. Unless the league allows his "
+                    f"tag there, {when}")
         return (f"{self.name} is in your IR slot with {tag}, which the league does not "
                 f"allow there: {when}")
 

@@ -105,6 +105,10 @@ class Player:
     #: This player's kickoff in UTC when the schedule gave one, so the action
     #: layer can state a real deadline instead of re-reading the schedule.
     kickoff: datetime | None = None
+    #: The last tag Sleeper gave him, when this page could not read his tag now
+    #: (`gridiron.designations.unread`) and that tag would sit him. He has no
+    #: number, so no move rests on it; a starter gets a check instead.
+    unconfirmed_tag: str = ""
 
     @property
     def value(self) -> float | None:

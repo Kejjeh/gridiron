@@ -297,6 +297,12 @@ def test_a_returning_starter_with_no_number_of_ours_is_named():
     assert "Sleeper card" in n.waiver
 
 
+def test_a_tag_that_was_not_read_is_said_and_never_no_tag():
+    w = watch([P("b", "RB", gid="00-b")], market={"b": 11.7},
+              sleeper={"b": {"injury_status": None, "tag_unread": "not listed"}})
+    assert w.notable[0].status == "tag not confirmed: check him in Sleeper"
+
+
 def test_a_recent_league_drop_is_notable_when_sleeper_ranks_him_a_starter():
     d = N.Drop("x", 5, NOW - timedelta(days=3), "free_agent")
     pool = [P("x", "RB", gid="00-x")]

@@ -153,7 +153,9 @@ def header(rv: Review) -> list[str]:
             if rv.shadow else "- No Sleeper shadow projections in this record."), ""]
     traps = r.get("ir_traps") or []
     if traps:
-        out += ["**LINEUP LOCKED — fix the IR slot first** (tags as of "
+        unread = all(t.get("tag") == "?" for t in traps)
+        out += [("**Check the IR slot in Sleeper**" if unread else
+                 "**LINEUP LOCKED — fix the IR slot first**") + " (tags as of "
                 f"{r.get('ir_tags_as_of') or 'unknown'}):", ""]
         out += [f"- {t.get('text')}" for t in traps] + [""]
     stale = [s for s in r.get("sources") or [] if " FRESH " not in f" {s} "]

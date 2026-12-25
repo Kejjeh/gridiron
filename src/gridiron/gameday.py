@@ -58,6 +58,7 @@ import pandas as pd
 from gridiron.decisions import (ARCHIVE_RE, list_archives, read_archive,
                                 record_digest)
 from gridiron import theme
+from gridiron.designations import unread
 from gridiron.freshness import CADENCES, LEAGUE_TZ, SourceFreshness, Status
 from gridiron.ids import TEAM_ALIASES, is_dst_id, nflverse_team, normalize_id
 from gridiron.league_config import FLEX_ELIGIBLE, LEAGUE_NAME
@@ -291,6 +292,9 @@ class StarterView:
     #: FLEX or multi-position eligibility is checked against the list and not
     #: against the one tag the roster shows.
     positions: tuple[str, ...] = field(default=())
+    #: Why his current tag could not be read (`gridiron.designations.unread`),
+    #: or "": `injury` is then the last one known, and a blank is not healthy.
+    tag_unread: str = ""
 
     @property
     def state(self) -> str:
@@ -971,12 +975,14 @@ def build_gameday(*, season: int, week: int, league_id: str, owner_id: str,
         name, pos, team, named = _name_of(sid, rec)
         game, lock, lnote, kick = status_and_lock(team)
         inj = str((rec or {}).get("injury_status") or "")
-        inj_note = ""
-        if inj:
-            inj_note = (f"designation from the player dump of {_stamp(players_as_of)}"
-                        + ("" if players_fresh else " — STALE, not a current status"))
+        inj_note = unread(rec)
+        if inj and not inj_note:
+            inj_note = (
+                f"injury tag read from Sleeper {_stamp(players_as_of)}"
+                + ("" if players_fresh else " — STALE, not a current status"))
         return StarterView(slot, sid, name, pos, team, None, "", game, lock, lnote, kick,
-                           inj, inj_note, named=named, positions=_positions_of(sid, rec, pos))
+                           inj, inj_note, named=named, positions=_positions_of(sid, rec, pos),
+                           tag_unread=unread(rec))
 
     def side(row: Mapping[str, object] | None, roster: Mapping[str, object] | None,
              label: str, with_bench: bool) -> SideView | None:
@@ -1005,7 +1011,7 @@ def build_gameday(*, season: int, week: int, league_id: str, owner_id: str,
             views.append(StarterView(v.slot, v.sleeper_id, v.name, v.position, v.team,
                                      val, note, v.game, v.lock, v.lock_note, v.kickoff,
                                      v.injury, v.injury_note, named=v.named,
-                                     positions=v.positions))
+                                     positions=v.positions, tag_unread=v.tag_unread))
         bench: list[StarterView] = []
         if with_bench and roster is not None:
             reserve = {normalize_id(s) for s in (roster.get("reserve") or [])}
@@ -1021,7 +1027,8 @@ def build_gameday(*, season: int, week: int, league_id: str, owner_id: str,
                                          val, "platform players_points" if val is not None
                                          else "no platform value", v.game, v.lock,
                                          v.lock_note, v.kickoff, v.injury, v.injury_note,
-                                         named=v.named, positions=v.positions))
+                                         named=v.named, positions=v.positions,
+                                         tag_unread=v.tag_unread))
         total, override, ssum, unknown, recon = _side_totals(row, views)
         side_notes: list[str] = []
         if len(ids) != len(slots):
@@ -1329,6 +1336,8 @@ def _judge_action(raw: Mapping[str, object], *, generated: datetime | None, now:
             # not permission. Only an observed pre-game status endorses a move.
             return no(f"{p.name}'s game status is UNKNOWN ({p.game.note}); only an observed "
                       f"pre-game status makes a move endorsable, so it is not shown legal")
+        if p.tag_unread:
+            return no(f"{p.name}'s injury status is NOT CONFIRMED: {p.tag_unread}")
     # ---- placement: who moves in, who moves out, and where
     incoming = by_id[ids[0]] if kind in ("swap", "inactive_starter", "empty_slot") else None
     outgoing = None
@@ -1434,6 +1443,7 @@ def _embedded(*, season, week, league_id, my_rid, slots, mine_row, opp_row, my, 
         name, pos, team, named = _name_of(sid, rec)
         names[sid] = {"name": name, "position": pos, "team": team, "named": named,
                       "injury": str((rec or {}).get("injury_status") or ""),
+                      "tag_unread": unread(rec),
                       "positions": list(_positions_of(sid, rec, pos))}
     # The cadences the script ages each source against, so a flag computed
     # at build time is never frozen as true: the page re-judges at every tick.
@@ -1575,6 +1585,8 @@ def _starter_li(s: StarterView, *, show_lock: bool = True) -> str:
                         f"{_e('lock ' + s.lock)}</span>")
         if s.injury:
             meta.append(f"<span class=\"warn\">{_e(s.injury)}</span>")
+        if s.tag_unread:
+            meta.append("<span class=\"warn\">status not confirmed</span>")
         if not s.named:
             meta.append("<span class=\"warn\">name not in the cached player dump</span>")
     detail = []
@@ -1782,7 +1794,7 @@ def render_gameday_html(d: GameDay, *, include_names: bool = True) -> str:
                          _stamp(s.as_of) if s.as_of else "no as-of")
         + theme.age_span("Designations", d.embedded.get("players_as_of"),
                          (_stamp(_parse_dt(d.embedded.get("players_as_of"))) if d.embedded.get("players_as_of") else "never pulled")
-                         + " (once-a-day player map)")
+                         + " (Sleeper's injury tags)")
         + theme.age_span("Page built", d.generated.astimezone(timezone.utc).isoformat(timespec="seconds"), _stamp(d.generated))
         + "</div>"
         + f"<p class=\"small sub\">season {d.season} · roster #{_e(d.my_roster_id)}</p>"
@@ -1935,7 +1947,10 @@ function now(){ return Date.now()+S.skewMs; }
 // the cloud build used. A flag computed at build time is never frozen.
 function etWeekday(ms){ try{ return new Intl.DateTimeFormat('en-US',{timeZone:D.league_tz,weekday:'short'}).format(new Date(ms)); }
   catch(e){ return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(ms).getUTCDay()]; } }
-function limitHours(src,nowMs){ var wd=etWeekday(nowMs), planning=(wd==='Tue'||wd==='Sat');
+// Mirrors gridiron.freshness.day_shape: NFL Saturdays start in mid-December.
+function saturdayGames(ms){ var p={}; try{ new Intl.DateTimeFormat('en-US',{timeZone:D.league_tz,month:'numeric',day:'numeric'}).formatToParts(new Date(ms)).forEach(function(x){ p[x.type]=+x.value; }); }
+  catch(e){ return true; } return (p.month===12&&p.day>=15)||p.month<=2; }
+function limitHours(src,nowMs){ var wd=etWeekday(nowMs), planning=(wd==='Tue'||(wd==='Sat'&&!saturdayGames(nowMs)));
   return (!planning&&src.gameday_max_age_hours!==null&&src.gameday_max_age_hours!==undefined)?src.gameday_max_age_hours:src.max_age_hours; }
 function sourceState(name,nowMs,raw){
   var src=(D.sources||{})[name];
@@ -1998,9 +2013,9 @@ function starter(sid,slot,ctx){
   if(!sid||sid==='0') return {slot:slot,sleeper_id:'',name:'EMPTY',position:'',team:'',points:null,points_note:'an empty slot scores nothing',
     game:{state:'EMPTY',note:'',raw:'',current:false,opponent:'',home:null},state:'EMPTY',lock:'OPEN',lock_note:'an empty slot can take any unlocked eligible player',kickoff:null,injury:'',injury_note:'',empty:true,named:true,positions:[]};
   var n=nameOf(sid), sl=statusAndLock(n.team,ctx);
-  var inj=String(n.injury||''), injNote=inj?('designation from the player dump of '+fmt(D.players_as_of)+(ctx.players.fresh?'':' — STALE, not a current status')):'';
+  var inj=String(n.injury||''), unreadTag=String(n.tag_unread||''), injNote=unreadTag||(inj?('injury tag read from Sleeper '+fmt(D.players_as_of)+(ctx.players.fresh?'':' — STALE, not a current status')):'');
   return {slot:slot,sleeper_id:sid,name:n.name,position:n.position,team:n.team,points:null,points_note:'',game:sl.game,state:sl.game.state,
-    lock:sl.lock,lock_note:sl.lockNote,kickoff:sl.kickoff,injury:inj,injury_note:injNote,empty:false,named:!!n.named,positions:(n.positions||[]).slice()};
+    lock:sl.lock,lock_note:sl.lockNote,kickoff:sl.kickoff,injury:inj,injury_note:injNote,empty:false,named:!!n.named,positions:(n.positions||[]).slice(),tag_unread:unreadTag};
 }
 function side(row,players,reserve,taxi,label,withBench,ctx){
   if(!row) return null;
@@ -2079,7 +2094,8 @@ function judge(a,nowMs,byId,starterIds,emptySlots,blockers){
     if(p.state==='PLAYING'||p.state==='FINAL'||p.state==='SUSPENDED') return no(p.name+'’s game is '+p.state+' per the feed');
     if(p.state==='CANCELED') return no(p.name+'’s game is CANCELED per the feed; the board’s comparison assumed it would be played, and this page does not re-model it');
     if(!p.game.current) return no(p.name+'’s game status is UNCONFIRMED ('+p.game.note+'); the schedule says not started, but a kickoff time alone does not prove it, so the move is not shown legal');
-    if(p.state!=='NOT STARTED') return no(p.name+'’s game status is UNKNOWN ('+p.game.note+'); only an observed pre-game status makes a move endorsable, so it is not shown legal'); }
+    if(p.state!=='NOT STARTED') return no(p.name+'’s game status is UNKNOWN ('+p.game.note+'); only an observed pre-game status makes a move endorsable, so it is not shown legal');
+    if(p.tag_unread) return no(p.name+'’s injury status is NOT CONFIRMED: '+p.tag_unread); }
   var incoming=(a.kind==='swap'||a.kind==='inactive_starter'||a.kind==='empty_slot')?byId[ids[0]]:null, outgoing=null;
   if(a.kind==='swap'&&ids.length>=2){ outgoing=byId[ids[1]];
     if(starterIds.indexOf(outgoing.sleeper_id)<0||starterIds.indexOf(incoming.sleeper_id)>=0) return no('the lineup already differs from the one this advice was about (an observation, not proof that you acted on it)'); }
@@ -2183,6 +2199,7 @@ function li(s,showLock){ var n=el('li'); n.appendChild(el('span','slot',s.slot))
     if(s.game.opponent){ sep(); meta.appendChild(document.createTextNode((s.game.home?'vs ':'at ')+s.game.opponent)); }
     if(showLock){ sep(); meta.appendChild(el('span',s.lock==='UNKNOWN'?'warn':'','lock '+s.lock)); }
     if(s.injury){ sep(); meta.appendChild(el('span','warn',s.injury)); }
+    if(s.tag_unread){ sep(); meta.appendChild(el('span','warn','status not confirmed')); }
     if(!s.named){ sep(); meta.appendChild(el('span','warn','name not in the cached player dump')); }
     var det=el('details'), sum=el('summary','small','why'), ul=el('ul','small'); det.appendChild(sum);
     ul.appendChild(el('li',null,'game: '+s.game.note)); if(showLock) ul.appendChild(el('li',null,'lock: '+s.lock_note));
