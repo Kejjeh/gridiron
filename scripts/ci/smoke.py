@@ -1,6 +1,7 @@
 """smoke.py — fast offline sanity check. Run after ANY change.
 
     python scripts/ci/smoke.py
+    python scripts/ci/smoke.py --imports-only    # stage 1 alone (CI: the suite follows)
 
 Two stages, both offline (no ESPN/Sleeper/nflverse calls):
   1. Import the load-bearing single-source modules (catches syntax errors,
@@ -155,6 +156,8 @@ def main() -> int:
     if r.returncode != 0:
         print("[smoke] FAIL at import stage", flush=True)
         return r.returncode
+    if "--imports-only" in sys.argv[1:]:
+        return 0
 
     files = sorted({p for pat in PATTERNS for p in TESTS.glob(pat)})
     if len(files) < MIN_FILES:

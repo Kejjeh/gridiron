@@ -79,6 +79,15 @@ def test_an_unreadable_kickoff_date_does_not_silently_drop_the_game():
     assert lock_state("B", idx, NOW).state == UNKNOWN
 
 
+def test_a_missing_team_in_a_damaged_week_is_told_the_rows_are_damaged():
+    sched = pd.DataFrame([
+        {"week": 3, "gameday": "bad", "gametime": "13:00", "home_team": "A", "away_team": "B"},
+        {"week": 4, "gameday": "2026-10-04", "gametime": "13:00", "home_team": "C", "away_team": "A"},
+    ])
+    lock = lock_state("C", kickoff_index(sched, 3), NOW)
+    assert lock.state == UNKNOWN and "rows are damaged" in lock.note
+
+
 # ------------------------------------------- 2/3. empty index, false certainty
 
 def test_a_week_that_could_not_be_read_is_never_a_league_wide_bye():

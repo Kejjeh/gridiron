@@ -247,7 +247,7 @@ An audit of the repo (holes, not features) found and closed, on this branch:
   error handling and its exit code is non-zero when a source failed; both
   workflows install from `requirements.txt` (the sync installed nothing, so
   a league-id override was silently ignored — now said on stderr); a
-  `tests.yml` workflow runs smoke + the suite on every push and PR.
+  `tests.yml` workflow runs the import check and the whole suite, in four parallel parts, on every push and PR.
 - **Rule #11.** Missing stat columns, an absent injury report, missing team-
   stat columns and missing roster data are UNKNOWN (NaN, said in the status),
   never 0; model inputs older than 10 days fall back to the baseline and say
