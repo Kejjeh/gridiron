@@ -309,6 +309,13 @@ def test_a_trend_is_not_sent_again_when_the_board_s_week_turns_over():
     assert al.drop_running_trends(fresh, [body], monday + quiet) == fresh, "a later wave is news"
 
 
+def test_another_kind_sent_today_never_holds_a_player_s_first_trend():
+    now = datetime(2026, 12, 15, 5, 15, tzinfo=UTC)
+    volume = al.Alert("volume:9754:s2026", "volume", "V", ("x",), 3, "9754")
+    body = al.comment_body([volume], built=now.isoformat())
+    assert al.drop_running_trends([_trend("9754", 15)], [body], now) == [_trend("9754", 15)]
+
+
 def test_only_a_comment_s_own_first_line_dates_a_trend():
     now = datetime(2026, 12, 15, 5, 15, tzinfo=UTC)
     fake = f"**1 new** (board built {now.isoformat()})."
