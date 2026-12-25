@@ -90,3 +90,6 @@ the player's kickoff is never stacked (the grader's own pre-kickoff rule).
   volume only; thresholds an owner decision). ROS rows flag `no game since wkN` (`ros.IDLE_FLAG_GAMES`).
 - Byes ahead (`gridiron.holes`): a best-lineup starter's proven bye in the next 3 weeks with no
   bench cover alerts once (`hole:{id}:s{season}w{week}`) and is listed in the weekly review.
+- 2026-12-25: a trending add is held when the same player was sent as trending in the last 72 h
+  (`TREND_QUIET_HOURS`, read off the ledger comments' build times): the week in its key turns
+  over early Tuesday and re-sent Monday night's list.
