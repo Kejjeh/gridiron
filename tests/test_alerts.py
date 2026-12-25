@@ -196,6 +196,32 @@ def test_a_collapse_alert_says_the_cause_is_not_known():
     assert "not known from box scores" in a.lines[0] and "FREE in your league" in a.lines[1]
 
 
+def test_alert_times_are_eastern_like_the_deadline_beside_them():
+    """2026-12-24: one alert read "until Fri 25 Dec 18:00 UTC" two lines above
+    "Deadline: ... 03:20 AM ET"; the first is 1 PM for the owner."""
+    built = datetime(2026, 12, 24, 9, 28, tzinfo=UTC)
+    assert al.eastern("free until Fri 25 Dec 18:00 UTC (his game)", built) \
+        == "free until Fri 25 Dec 01:00 PM ET (his game)"
+    assert al.eastern("until Sat 26 Dec 01:15 UTC", built) == "until Fri 25 Dec 08:15 PM ET"
+    assert al.eastern("since Wed 21 Oct 07:20 UTC", built) == "since Wed 21 Oct 03:20 AM ET", \
+        "October is on daylight time"
+    assert al.eastern("until Sun 03 Jan 18:00 UTC", built) == "until Sun 03 Jan 01:00 PM ET", \
+        "2027's January"
+    for odd in ("Mon 25 Dec 18:00 UTC", "Fri 31 Feb 18:00 UTC", "2026-12-24 09:28 UTC"):
+        assert al.eastern(odd, built) == odd, "not a date that fits: left in UTC, never guessed"
+    assert al.eastern("Fri 25 Dec 18:00 UTC", None) == "Fri 25 Dec 18:00 UTC"
+
+
+def test_every_alert_line_goes_out_in_eastern():
+    rec = record(handcuffs=[{"team": "JAX", "starter": back("lead", "Lead", "other"),
+                             "starter_opps": 20,
+                             "backup": back("fa1", "Free One", "pool",
+                                            waiver="a FREE AGENT until Sun 29 Nov 18:00 UTC")}])
+    (a,) = al.build_alerts(rec)
+    assert "a FREE AGENT until Sun 29 Nov 01:00 PM ET" in a.lines
+    assert not any("UTC" in x for x in a.lines)
+
+
 def test_trending_alerts_only_for_free_agents_in_this_league_and_the_top_n():
     trending = [{"player_id": "rostered", "count": 300000},
                 {"player_id": "fa2", "count": 200000}] + \
@@ -442,6 +468,41 @@ def test_the_post_route_holds_a_trend_sent_hours_ago(cli, capsys):
     assert cli.main(["post", "--alerts", write_alerts(
         f, [_trend("9754", 15), _trend("1", 15)])]) == 0
     assert al.sent_keys(FakeGitHub.comments_by_issue[7][1:]) == {"trending:1:s2026w15"}
+
+
+@pytest.mark.parametrize("week,season_type,over", [
+    (17, "regular", False), (17, "", False), (18, "regular", True), (18, "", True),
+    (1, "post", True), (1, "off", True),
+    # August: next season's pre-season is not the end of one, and an
+    # unrecognised word during the final must not silence every alert.
+    (1, "pre", False), (17, "a_new_word", False)])
+def test_after_the_league_s_last_week_one_closing_alert_replaces_all_others(
+        cli, monkeypatch, week, season_type, over):
+    """Week 18 and the NFL playoffs: the fantasy final was week 17, and every
+    alert would still name a claim deadline and a player to drop."""
+    monkeypatch.setattr(cli, "_season_type", lambda season: season_type)
+    monkeypatch.setattr(cli, "_get_json", lambda *a, **k: pytest.fail("no feed after the season")
+                        if over else [])
+    monkeypatch.setattr(cli, "_espn_to_sleeper", lambda season: {})
+    cuff = {"team": "JAX", "starter": back("lead", "Lead", "other"), "starter_opps": 20,
+            "backup": back("fa1", "Free One", "pool")}
+    rec, out = cli.tmp / "r.json", cli.tmp / "a.json"
+    rec.write_text(json.dumps({**record(handcuffs=[cuff]), "week": week}), encoding="utf-8")
+    assert cli.main(["build", "--record", str(rec), "--out", str(out), "--fetch"]) == 0
+    got = [a["key"] for a in json.loads(out.read_text(encoding="utf-8"))["alerts"]]
+    assert got == (["season-over:s2026"] if over else ["handcuff:s2026:fa1:lead"])
+
+
+def test_the_season_type_comes_from_the_cached_snapshot_and_missing_is_unknown(
+        cli, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from gridiron import ingest as ing
+    monkeypatch.setattr(ing, "RESEARCH_CACHE", tmp_path)
+    assert cli._season_type(2026) == ""
+    man = SimpleNamespace(read_json=lambda name: {"state": {"season_type": "post", "week": 1}}
+                          if name == "sleeper_league" else None)
+    monkeypatch.setattr(ing.Manifest, "load", lambda directory, season: man)
+    assert cli._season_type(2026) == "post"
 
 
 def test_without_the_secret_only_the_issue_is_used(cli, capsys):

@@ -68,6 +68,18 @@ def _espn_to_sleeper(season: int | None) -> dict[str, str]:
     return {e: next(iter(v)) for e, v in seen.items() if len(v) == 1}
 
 
+def _season_type(season: int | None) -> str:
+    """Sleeper's `season_type` in the cached league snapshot ("" when it
+    cannot be read: unknown, never "over")."""
+    try:
+        from gridiron import ingest as ing
+        man = ing.Manifest.load(ing.season_cache(season, None), season)
+        snap = man.read_json("sleeper_league") or {}
+        return str((snap.get("state") or {}).get("season_type") or "")
+    except Exception:  # noqa: BLE001 — no snapshot: the week alone decides
+        return ""
+
+
 def _deadline(now: datetime) -> str:
     from zoneinfo import ZoneInfo
     from gridiron.notable import next_waiver_run
@@ -82,7 +94,11 @@ def cmd_build(args) -> int:
     notes: list[str] = []
     trending = news = None
     sources: dict[str, dict] = {}
-    if args.fetch:
+    from gridiron.ros import HORIZON_END
+    over = al.season_over(record, _season_type(record.get("season")), HORIZON_END)
+    if over:
+        notes.append("the league's season is over: no feed read, no other alert built")
+    elif args.fetch:
         try:
             trending = _get_json(TRENDING_URL)
             sources["sleeper_trending_add"] = {"fetched": now.isoformat(), "rows": len(trending)}
@@ -101,7 +117,8 @@ def cmd_build(args) -> int:
             except (urllib.error.URLError, OSError, ValueError) as exc:
                 notes.append(f"ESPN news not fetched ({type(exc).__name__}): no news alerts "
                              f"this run")
-    alerts = al.build_alerts(record, trending=trending, news=news, deadline=_deadline(now))
+    alerts = [over] if over else al.build_alerts(record, trending=trending, news=news,
+                                                 deadline=_deadline(now))
     out = {"generated": now.isoformat(), "record_generated": record.get("generated"),
            "season": record.get("season"), "week": record.get("week"),
            "sources": sources, "notes": notes, "alerts": [a.record() for a in alerts]}
