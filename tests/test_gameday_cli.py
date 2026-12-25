@@ -3,7 +3,7 @@
 Drives `scripts/weekly/dashboard.py` (the pregame board, which writes the
 decision-time archive) and then `scripts/weekly/gameday.py` against the
 synthetic scenarios in `scripts/weekly/gameday_scenarios.py`. The acceptance
-matrix in HANDOFF.md points at these by name.
+matrix in docs/memory/handoff_history.md points at these by name.
 
   A. pregame / pregame_stale / conflict — one legal improvement with its
      deadline and backup; withheld when the board withheld; not offered when
@@ -268,7 +268,7 @@ def test_the_page_writer_only_writes_under_data_outputs():
 @pytest.mark.skipif(SCN.chrome_binary() is None, reason="no headless Chromium on this machine")
 def test_refresh_applies_corrections_keeps_last_good_and_rejects_bad_payloads(tmp_path):
     """The page's own script against a local fixture server, in real time.
-    Not fixture-only evidence of the network path (see HANDOFF for the
+    Not fixture-only evidence of the network path (see handoff_history.md for the
     real-endpoint run); it is the evidence for what the page DOES with each
     kind of response."""
     s = SCN.render("mixed", tmp_path / "out", drive=True)

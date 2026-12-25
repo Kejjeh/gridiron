@@ -39,7 +39,6 @@ import itertools
 import json
 import os
 import platform
-import time
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field

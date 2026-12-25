@@ -26,7 +26,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from gridiron.league_config import SEASON_YEAR, SLEEPER_LEAGUE_ID
+from gridiron.league_config import SLEEPER_LEAGUE_ID
 
 BASE = "https://api.sleeper.app/v1"
 #: The per-game status feed Sleeper's own app reads. It is NOT in Sleeper's
@@ -228,17 +228,6 @@ def owner_roster(rosters: list[dict], owner_id: str) -> dict | None:
     return None
 
 
-def display_names(users: list[dict]) -> dict[str, str]:
-    """user_id -> display name. Team names are league-private; callers keep
-    them out of shared reports."""
-    return {str(u.get("user_id")): str(u.get("display_name") or "") for u in users}
-
-
-def season_matches(state: NflState) -> bool:
-    """Guard against running last season's code against this season's data."""
-    return state.season == SEASON_YEAR
-
-
 # ---------------------------------------------------------------------------
 # The full player map's request budget.
 #
@@ -294,7 +283,7 @@ def season_matches(state: NflState) -> bool:
 #     a failed attempt, and every stamp of a rejected ledger that still
 #     parses: request times and a gap mark), that no request was made in the
 #     last 24 h. A ledger that is not JSON at all shows nothing; then only
-#     the map and the run logs (HANDOFF, 'Player-map bootstrap') remain.
+#     the map and the run logs (docs/memory/handoff_history.md, 'Player-map bootstrap') remain.
 #     A local run keeps its own ledger on its own disk and is not counted
 #     with the cloud's.
 # ---------------------------------------------------------------------------
@@ -504,7 +493,7 @@ def player_map_budget(history: PlayerMapHistory | Sequence[Mapping[str, Any]],
                 False, f"RECOVERY NEEDED — {problem}, so there is no trustworthy "
                        f"record of the last player-map request and none is made "
                        f"automatically; a person runs the one-time bootstrap "
-                       f"(HANDOFF.md, 'Player-map bootstrap')", last, last_ok,
+                       f"(docs/memory/handoff_history.md, 'Player-map bootstrap')", last, last_ok,
                 state="recovery")
         if carried and attempt != 1:
             return PlayerMapBudget(

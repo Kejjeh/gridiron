@@ -219,13 +219,6 @@ def last_waiver_run(at: datetime) -> datetime:
     return max(r for r in _runs_around(at) if r <= at)
 
 
-def waiver_run_after(dropped: datetime) -> datetime:
-    """The end of a drop's episode: the first waiver run after his
-    `WAIVER_CLEAR_DAYS`-day clear. By then he has been claimed, or he was a
-    free agent until his kickoff and is one again after the run."""
-    return next_waiver_run(dropped + timedelta(days=WAIVER_CLEAR_DAYS) - timedelta(seconds=1))
-
-
 @dataclass(frozen=True)
 class WaiverClock:
     """Where a dropped player stands, by the league's settings and its own

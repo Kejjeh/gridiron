@@ -55,7 +55,7 @@ import re
 import statistics
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -251,11 +251,6 @@ def gamma_q_inverse(a: float, p: float) -> float:
         if hi - lo <= 1e-13 * hi:
             break
     return 0.5 * (lo + hi)
-
-
-def gamma_unit_median(shape: float) -> float:
-    """The median of a gamma with mean 1 and the given shape."""
-    return gamma_q_inverse(shape, 0.5) / shape
 
 
 def count_pmf(n: int, mu: float, size: float | None) -> float:

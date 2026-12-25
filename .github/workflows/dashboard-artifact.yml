@@ -94,8 +94,8 @@ on:
         type: string
       player_map_bootstrap:
         # A person's one-time recovery when the carried player-map request
-        # ledger is missing or untrustworthy (HANDOFF.md, "Player-map
-        # bootstrap"). Refused by the script while the cached map shows a
+        # ledger is missing or untrustworthy ("Player-map bootstrap" in
+        # docs/memory/handoff_history.md). Refused by the script while the cached map shows a
         # request under 24 h old, and ignored while the ledger is sound.
         description: 'Player-map bootstrap: allow ONE request when the page says RECOVERY NEEDED'
         required: false

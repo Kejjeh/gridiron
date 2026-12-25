@@ -36,16 +36,6 @@ CROSSWALK_URL = (
     "db_playerids.csv"
 )
 
-#: Kept columns. `name`/`position`/`team` are for DISPLAY and diagnostics
-#: only — joining on them is the banned strategy this module exists to stop.
-KEEP_COLUMNS: tuple[str, ...] = (
-    "sleeper_id", "gsis_id", "pfr_id", "espn_id", "mfl_id",
-    "name", "position", "team",
-)
-
-_ID_COLUMNS = ("sleeper_id", "gsis_id", "pfr_id", "espn_id", "mfl_id")
-
-
 def normalize_id(value: object) -> str:
     """Ids arrive with stray whitespace (Sleeper ships ' 00-0035057'), as
     floats from CSV round-trips ('1234.0'), or as nulls. One spelling out."""

@@ -89,3 +89,11 @@ def test_no_numbered_rule_was_lost():
         f"these rules have a headline in CLAUDE.md but no full text in "
         f"docs/memory/rules.md: {missing}"
     )
+
+
+def test_handoff_is_the_current_state_and_not_a_log():
+    """It says "current state and next step only", and had grown to 453 lines
+    of releases, the newest six weeks old, when this was added (2026-12-25)."""
+    n = len((ROOT / "HANDOFF.md").read_text(encoding="utf-8").splitlines())
+    assert n <= 80, (f"HANDOFF.md is {n} lines. Replace what stopped being true; "
+                     f"the git log and docs/DECISIONS.md already keep the history.")

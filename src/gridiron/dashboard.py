@@ -2605,50 +2605,6 @@ def _live_attrs(deadline: datetime | None, *, gated: bool, move: bool,
     return out
 
 
-def _action_card(a: "Action") -> str:
-    held = a.withheld
-    bar = [f"<span class=\"badge {'now' if a.urgency == 'NOW' else 'today' if a.urgency in ('TODAY', 'UNKNOWN') else ''}\">"
-           f"{_e(a.urgency)}</span>"]
-    cls = "held" if held else "cond" if a.conditional else "go"
-    label = a.status + (" — if available" if a.conditional else "")
-    bar.append(f"<span class=\"badge {cls}\">{_e(label)}</span>")
-    out = [f"<div class=\"act act-{_e(a.urgency.replace(' ', '-'))}"
-           f"{' withheld' if held else ' conditional' if a.conditional else ''}\""
-           f"{_live_attrs(a.lapse, gated=not held, move=True)}>",
-           "<div class=\"bar\">" + "".join(bar) + "</div>",
-           "<span class=\"vstate\"></span>"]
-    if held:
-        # Said before the card's own wording, so the frame is set even for a
-        # reader who never reaches the explanation underneath.
-        out.append("<p class=\"why\"><b>Last known picture — no action is being "
-                   "recommended.</b></p>")
-    elif a.conditional:
-        out.append("<p class=\"why\"><b>Conditional.</b> The lineup arithmetic is current; "
-                   "whether the player can be claimed is NOT established here. Endorsed "
-                   "only if Sleeper shows him available.</p>")
-    out += [
-           f"<h3>{_e(a.title)}</h3>",
-           f"<p>{_e(a.body)}</p>",
-           f"<p class=\"deadline\">{_e(a.deadline_note)}</p>"]
-    if a.backup:
-        out.append(f"<p class=\"backup\">Backup — {_e(a.backup)}</p>")
-    if held:
-        out.append("<p class=\"why\"><b class=\"bad\">Not advice right now.</b> "
-                   + _e("; ".join(a.withheld_reasons))
-                   + ". The comparison above is the last known picture, kept so it is "
-                     "not lost; it is not a statement about the situation now.</p>")
-    if a.verify:
-        out.append("<p class=\"why\">Verify first: "
-                   + _e("; ".join(a.verify)) + ".</p>")
-    if a.evidence:
-        out.append("<details><summary>what this rests on</summary><ul class=\"small\">"
-                   + "".join(f"<li>{_e(x)}</li>" for x in a.evidence) + "</ul></details>")
-    out.append("</div>")
-    return "".join(out)
-
-
-
-
 _DESK_LEAD = {
     "cond": ("<p class=\"lead\"><b>CONDITIONAL — if available.</b> The lineup arithmetic is "
              "current; whether the player can be claimed is NOT established here. Endorsed "
