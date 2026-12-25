@@ -693,7 +693,9 @@ def build_dashboard(*, context: WeekContext, sources: Sequence[SourceFreshness],
             proj = proj.withheld(BYE_REASON)
         if proj.usable:
             desig = str(note.designation or "").upper()
-            if desig in WITHHOLD_DESIGNATIONS:
+            # A tag that could not be read is no reason for a 0 either: he falls
+            # through to the abstention below.
+            if desig in WITHHOLD_DESIGNATIONS and not unread(rec):
                 proj = proj.withheld(
                     f"designated {note.designation}: projected 0"
                     + ("" if note.designation_fresh else
@@ -713,8 +715,10 @@ def build_dashboard(*, context: WeekContext, sources: Sequence[SourceFreshness],
         if not lk.known:
             flags.append("lock state UNKNOWN — no lineup move involving him can be "
                          "shown legal: " + lk.note)
+        last = str(note.designation or "")
         return Player(sid, name, pos, team, proj, lineup, lk.locked, lk.note, avail,
-                      tuple(flags), gid, lk.known, lk.kickoff)
+                      tuple(flags), gid, lk.known, lk.kickoff,
+                      last if unread(rec) and last.upper() in WITHHOLD_DESIGNATIONS else "")
 
     # ---- owner roster
     my = next((r for r in rosters if str(r.get("owner_id")) == str(owner_id)
@@ -798,10 +802,9 @@ def build_dashboard(*, context: WeekContext, sources: Sequence[SourceFreshness],
                    sid, gid, pos, lock_state(team, kickoffs, now).kickoff)
         if game is BYE:
             p = p.withheld(BYE_REASON)
-        if p.usable and desig in WITHHOLD_DESIGNATIONS:
+        if p.usable and desig in WITHHOLD_DESIGNATIONS and not unread(rec):
             p = p.withheld(f"designated {rec.get('injury_status')}: projected 0"
-                           + ("" if designation_fresh and not unread(rec)
-                              else " (STALE player pull)"))
+                           + ("" if designation_fresh else " (STALE player pull)"))
         if p.usable and not p.is_withheld:
             absent = feed_absence(shadow, sid, pos, lock_state(team, kickoffs, now).kickoff,
                                   now) or unread(rec)
@@ -984,6 +987,7 @@ def build_dashboard(*, context: WeekContext, sources: Sequence[SourceFreshness],
                      ir_traps=tuple(ir_traps(
                          [(p.sleeper_id, p.name,
                            None if p.sleeper_id not in sleeper_players
+                           or unread(sleeper_players.get(p.sleeper_id))
                            else (sleeper_players.get(p.sleeper_id) or {}).get("injury_status") or "",
                            p.kickoff) for p in roster if p.lineup == "IR"],
                          now=now, roster_kickoffs=[p.kickoff for p in roster])),
@@ -1493,6 +1497,23 @@ def build_actions(*, plan: LineupPlan, board: WaiverBoard, gate: ActionGate,
                                        f"an empty {slots[i]} scores 0"),
                 cost="nobody leaves the lineup", names=(best.name,) if best else ()))
             continue
+        if cur.unconfirmed_tag and cur.movable:
+            deadline, note = _deadline_for([cur], now)
+            why = "; ".join(cur.projection.reasons)
+            out.append(Action(
+                "verify", "WITHHELD", _urgency(deadline, now),
+                f"{slots[i]}: check {cur.name} in Sleeper — last tagged {cur.unconfirmed_tag}",
+                f"{cur.name} was in the lineup {seen}. The last tag Sleeper gave him was "
+                f"{cur.unconfirmed_tag}, and this page could not read it again, so it "
+                f"neither projects him nor benches him.", deadline, note, "",
+                evidence=(cur.availability,) if cur.availability else (),
+                withheld_reasons=(why,),
+                verify=(f"open {cur.name} in Sleeper and read his status tag; if it still "
+                        f"says {cur.unconfirmed_tag}, he scores 0 in this slot",),
+                player_ids=(cur.sleeper_id,), slot=slots[i], why_now=note,
+                benefit=f"if he is still {cur.unconfirmed_tag}, {slots[i]} scores 0 as it stands",
+                cost="nothing until you have checked", names=(cur.name,)))
+            continue
         if cur.projection.is_withheld and cur.movable:
             replacement = best if (best and best.sleeper_id != cur.sleeper_id) else None
             deadline, note = _deadline_for([cur, replacement], now)
@@ -1798,6 +1819,8 @@ def action_desk(actions: Sequence[Action], gate: ActionGate, *,
                     "open the player in Sleeper: it shows FREE AGENT or a waiver clear time")
 
     def designation_check(a: Action) -> str:
+        if a.kind == "verify":
+            return "; ".join(a.verify)
         who = ", ".join(a.names) or "the players in this move"
         return (f"open {who} in Sleeper and read the status tag beside each name "
                 f"(Q, D, O, IR or none): this page's designations come from the "
@@ -1957,8 +1980,8 @@ def action_desk(actions: Sequence[Action], gate: ActionGate, *,
             checks.append(item(a, "CHECK IN SLEEPER", "check"))
         elif a.conditional:
             supported.append(item(a, "IF AVAILABLE", "cond"))
-        elif (a.withheld and a.kind != "verify" and g.blockers
-              and set(g.sources) <= _DESIGNATION_SOURCES):
+        elif a.withheld and (a.names if a.kind == "verify" else
+                             g.blockers and set(g.sources) <= _DESIGNATION_SOURCES):
             checks.append(item(a, "CHECK IN SLEEPER", "check"))
         else:
             withheld.append(item(a, "WITHHELD", "held"))
@@ -2834,8 +2857,9 @@ def _ir_alert(d: Dashboard) -> str:
     traps = getattr(d, "ir_traps", ())
     if not traps:
         return ""
-    return ("<div class=\"gatebox ir-lock\"><b class=\"warn\">Your lineup is LOCKED "
-            "in Sleeper until you fix the IR slot:</b> "
+    head = ("Check your IR slot in Sleeper:" if all(t.tag == "?" for t in traps) else
+            "Your lineup is LOCKED in Sleeper until you fix the IR slot:")
+    return (f"<div class=\"gatebox ir-lock\"><b class=\"warn\">{head}</b> "
             + _e(" ".join(t.describe() + "." for t in traps))
             + f" <span class=\"small sub\">(tags as of {_e(d.ir_tags_as_of)}; the player's "
               "card in Sleeper is the authority)</span></div>")

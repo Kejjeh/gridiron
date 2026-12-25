@@ -95,6 +95,8 @@ CASES = {
     "doubtful": {"players": {**T.PLAYERS, "5": {**T.PLAYERS["5"], "injury_status": "Doubtful"}}},
     "tag_unread": {"players": {**T.PLAYERS, "1": {**T.PLAYERS["1"], "injury_status":
                                                   "Questionable", "tag_unread": "not listed"}}},
+    "incoming_unread": {"players": {**T.PLAYERS, "5": {**T.PLAYERS["5"], "tag_unread": "not listed"}}},
+    "outgoing_unread": {"players": {**T.PLAYERS, "3": {**T.PLAYERS["3"], "tag_unread": "not listed"}}},
     "ineligible": {"players": {**T.PLAYERS, "5": {**T.PLAYERS["5"], "position": "RB"}}},
     "multi_position": {"players": {**T.PLAYERS, "5": {**T.PLAYERS["5"], "position": "RB",
                                                       "fantasy_positions": ["RB", "WR"]}}},

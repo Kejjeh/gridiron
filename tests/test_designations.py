@@ -235,9 +235,11 @@ def test_the_board_gives_advice_again_and_benches_the_starter_just_ruled_out(tmp
     scn = _load("designations_scn", "scripts/weekly/dashboard_scenarios.py")
     cli = _load("designations_dash", "scripts/weekly/dashboard.py")
 
-    def render(tag, feed_tags, unlisted=()):
+    def render(tag, feed_tags, unlisted=(), edits=()):
         root, out = tmp_path / tag, tmp_path / f"out_{tag}"
         scn.build_scenario(root, "designations", now=scn.NOW)
+        for edit in edits:
+            edit(root)
         if feed_tags is not None:
             players = json.loads((root / "season2026/sleeper_players.json").read_text("utf-8"))
             listed = {sid: ("", "") for sid in players} | {
@@ -272,6 +274,38 @@ def test_the_board_gives_advice_again_and_benches_the_starter_just_ruled_out(tmp
     gone = render("gone", {}, unlisted=("1945", free))
     for sid in ("1945", free):
         assert number(new, sid) is not None and number(gone, sid) is None
+
+    # The same two, last seen Out: an old Out is not a 0 either, so nothing
+    # says he is not playing. His starter gets a check, named and never ordered.
+    def last_seen(sid, tag):
+        path = "season2026/sleeper_players.json"
+        def edit(root):
+            blob = json.loads((root / path).read_text("utf-8"))
+            blob[sid]["injury_status"] = tag
+            (root / path).write_text(json.dumps(blob), "utf-8")
+        return edit
+    old_out = render("old_out", {}, unlisted=("1945", free),
+                     edits=(last_seen("1945", "Out"), last_seen(free, "Out")))
+    assert number(old_out, "1945") is None and number(old_out, free) is None
+    assert not [a for a in old_out["actions"] if a["status"] != "WITHHELD"
+                and {"1945", free} & set(a["player_ids"])]
+    asked = [a for a in old_out["actions"] if a["player_ids"] == ["1945"]]
+    assert [(a["kind"], a["status"]) for a in asked] == [("verify", "WITHHELD")]
+    assert "last tagged Out" in asked[0]["title"]
+    page = (tmp_path / "out_old_out/dashboard_latest.html").read_text("utf-8")
+    assert "is NOT playing" not in page
+    assert "CHECK IN SLEEPER" in page and "read his status tag" in page
+    assert not [a for a in gone["actions"] if a["player_ids"] == ["1945"]]
+
+    # In the IR slot an old IR proves nothing: "could not read", never allowed.
+    slot = "8131"                                      # the fixture's IR slot
+    was_ir = (last_seen(slot, "IR"),)
+    listed_ir = render("listed_ir", {}, edits=was_ir)
+    assert [t["tag"] for t in listed_ir["ir_traps"]] == [""]      # the feed says: no tag now
+    unread_ir = render("unread_ir", {}, unlisted=(slot,), edits=was_ir)
+    assert [(t["id"], t["tag"]) for t in unread_ir["ir_traps"]] == [(slot, "?")]
+    page = (tmp_path / "out_unread_ir/dashboard_latest.html").read_text("utf-8")
+    assert "Check your IR slot" in page and "lineup is LOCKED" not in page
 
 
 def test_game_day_reads_the_same_tags_as_the_board(tmp_path, capsys):

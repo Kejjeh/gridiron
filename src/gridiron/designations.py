@@ -17,7 +17,9 @@ younger.
 What a row's absence means, and it is never "healthy" (rule #11): the feed
 lists the players Sleeper projects that week. A player it does not list keeps
 the map's last tag. Once the map is past the limit that tag is UNREAD
-(`unread`): the page gives him no number, so no move can rest on it.
+(`unread`): the page gives him no number, so no move can rest on it. The page
+as a whole still reads FRESH, so every place that uses one player's tag to
+decide something has to ask `unread` about him.
 """
 from __future__ import annotations
 
