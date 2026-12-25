@@ -81,25 +81,13 @@ def test_an_acquisition_is_conditional_never_an_unqualified_actionable(tmp_path)
         assert a["delta_points"] > 0
 
 
-def test_two_pickups_with_their_own_drops_are_two_moves(tmp_path):
-    """The passer makes the backup passer spare; the receiver costs the
-    replaced tight end. Neither blocks the other."""
-    _, html, rec = render(tmp_path, "complete")
-    names = _names(rec)
-    drops = [names[a["player_ids"][1]] for a in rec["actions"] if a["kind"] == "acquire"]
-    assert drops == ["Baker Mayfield", "Tyler Higbee"]
-    assert "Pick one" not in html
-
-
-def test_two_pickups_that_cost_the_same_drop_are_an_either_or(tmp_path, monkeypatch):
-    # The wording is under test here, not the ranking: name the same drop for both.
-    monkeypatch.setattr("gridiron.waivers.rank_drops", lambda drops, *_: tuple(drops))
+def test_two_pickups_that_cost_the_same_drop_are_an_either_or(tmp_path):
     _, html, rec = render(tmp_path, "complete")
     names = _names(rec)
     acq = [a for a in rec["actions"] if a["kind"] == "acquire"]
     assert len(acq) == 2
     drops = {a["player_ids"][1] for a in acq}
-    assert len(drops) == 1, "both pickups cost the same drop"
+    assert len(drops) == 1, "the fixture's two pickups share the cheapest drop"
     drop_name = names[drops.pop()]
     for a in acq:
         assert "Either/or with" in a["backup"] and drop_name in a["backup"]

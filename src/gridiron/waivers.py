@@ -503,9 +503,11 @@ def rank_drops(drops: Sequence[Player], roster: Sequence[Player],
 
     1. points lost from the best lineup if he goes;
     2. spare players first: a second kicker or defence (`_STREAMED`), or one
-       who can fill no flex slot and would not start even with any one starter
-       out, such as a third quarterback;
-    3. points lost if he goes with one starter also out, summed over starters;
+       who can fill no flex slot and has a better starter AND a better backup
+       at his position, such as a third quarterback;
+    3. the most points lost if he goes and any one starter is also out (a
+       starter whose game has begun still counts, so an only backup stays
+       worth something on a Sunday);
     4. his own projection.
 
     `roster` is the roster to judge on, so a pickup belongs in it: the starter
@@ -516,19 +518,25 @@ def rank_drops(drops: Sequence[Player], roster: Sequence[Player],
 
     points, lineup = _best_points(roster, starters, slots)
     without = {b.sleeper_id: best(frozenset({b.sleeper_id}))
-               for b in lineup if b is not None and b.movable}
+               for b in lineup if b is not None}
     positions = {p.position for p in roster}
-    flexible = {pos for pos in positions if any(
-        eligible(slot, pos) and any(eligible(slot, o) for o in positions - {pos})
-        for slot in slots)}
+
+    def spare(p: Player) -> bool:
+        own = [s for s in slots if eligible(s, p.position)]
+        if any(eligible(s, o) for s in own for o in positions - {p.position}):
+            return False                                   # he can fill a flex slot
+        better = [o for o in roster if o.position == p.position and o is not p
+                  and o.lineup != "IR" and (o.value or 0.0) >= (p.value or 0.0)
+                  and (o.value or 0.0) > 0]
+        return len(better) > len(own)
 
     def cost(p: Player) -> tuple[float, bool, float, float]:
         now = round(points - best(frozenset({p.sleeper_id})), 3)
-        cover = 0.0 if p.position in _STREAMED else round(sum(
-            base - best(frozenset({sid, p.sleeper_id}))
-            for sid, base in without.items() if sid != p.sleeper_id), 3)
-        spare = p.position in _STREAMED or (cover <= 0 and p.position not in flexible)
-        return now, not spare, cover, p.value or 0.0
+        if p.position in _STREAMED:
+            return now, False, 0.0, p.value or 0.0
+        cover = max((round(base - best(frozenset({sid, p.sleeper_id})), 3)
+                     for sid, base in without.items() if sid != p.sleeper_id), default=0.0)
+        return now, not spare(p), cover, p.value or 0.0
 
     return tuple(sorted(drops, key=cost))
 

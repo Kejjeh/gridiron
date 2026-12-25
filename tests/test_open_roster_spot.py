@@ -281,9 +281,7 @@ def test_the_open_spot_scenario_shows_adds_without_drops(tmp_path):
     assert "no drop" in desk.lower() and "Pick one" not in desk
 
 
-def test_the_complete_scenario_is_a_full_roster_and_still_names_drops(tmp_path, monkeypatch):
-    # "Pick one" needs two pickups that cost the same drop
-    monkeypatch.setattr("gridiron.waivers.rank_drops", lambda drops, *_: tuple(drops))
+def test_the_complete_scenario_is_a_full_roster_and_still_names_drops(tmp_path):
     html, rec = _render(tmp_path, "complete")
     assert rec["upgrades"] and all(u["drop_id"] for u in rec["upgrades"])
     assert re.search(r"Pick one", html)

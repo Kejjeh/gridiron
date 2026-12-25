@@ -190,10 +190,17 @@ def test_a_replaced_kicker_is_the_drop_not_a_bench_back():
     assert _named(r, P("fa_k", "K", 9)) == "k1"
 
 
-def test_the_only_backup_quarterback_is_not_the_first_drop():
-    r = roster() + [P("q2", "QB", 12)]
-    ranked = [p.sleeper_id for p in rank_drops(droppable_players(r), r, STARTERS, SLOTS)]
-    assert ranked[0] != "q2"
+@pytest.mark.parametrize("started", [False, True])
+def test_the_only_backup_quarterback_is_not_the_drop(started):
+    """Also once the starter's game has kicked off, when no cover is needed
+    this week: he is still the only backup."""
+    r = [P("q1", "QB", 20, "START", locked=started)] + roster()[1:] + [P("q2", "QB", 12)]
+    assert _named(r, P("fa_rb", "RB", 13)) != "q2"
+
+
+def test_a_better_quarterback_does_not_cost_the_old_one_when_a_weaker_bench_back_is_there():
+    r = [p for p in roster() if p.sleeper_id not in ("w3", "t2")]
+    assert _named(r, P("fa_qb", "QB", 25)) == "r3"         # not q1, now the only backup
 
 
 def test_the_drop_order_never_puts_a_starter_before_a_bench_player():

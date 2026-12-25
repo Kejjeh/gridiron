@@ -126,9 +126,9 @@ def test_the_board_carries_its_expiry_and_every_move_carries_its_deadline(tmp_pa
     assert all("data-gated" not in r for r in research)     # research is not a move
     cards = re.findall(r'<article class="dcard ([^"]*)"([^>]*)>', html)
     moves = [a for c, a in cards if re.search(r"tone-(go|cond|opt)", c)]
-    # the two pickup cards and the optional swap: each lapses at its own
+    # the pick-one pickup card and the optional swap: each lapses at its own
     # kickoff and is struck when the evidence expires
-    assert len(moves) == 3 and all("data-gated" in a and "data-deadline" in a for a in moves)
+    assert len(moves) == 2 and all("data-gated" in a and "data-deadline" in a for a in moves)
     assert 'data-live-count="LINEUP"' in html
     # the build-time "all current" line is itself gated: it is a claim about now
     assert re.search(r'<span class="chip ok" data-gated="" data-expire-text="No longer true',
