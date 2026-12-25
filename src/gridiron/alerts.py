@@ -29,7 +29,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Iterable, Mapping, Sequence
 
@@ -71,7 +71,7 @@ PRIORITY_HIGH, PRIORITY_DEFAULT, PRIORITY_LOW = 4, 3, 2
 @dataclass(frozen=True)
 class Alert:
     key: str                    # one ledger key, or several separated by spaces
-    kind: str                   # risk | opening | volume | collapse | handcuff | notable | hole | trending | news
+    kind: str                   # risk | opening | volume | collapse | handcuff | notable | hole | trending | news | season
     title: str
     lines: tuple[str, ...]
     priority: int = PRIORITY_DEFAULT
@@ -115,6 +115,45 @@ def drop_hint(record: Mapping) -> str:
         return "drop: your call (no unprotected bench player has a ROS line)"
     v, name = min(bench)
     return f"drop to check: {name} (your lowest unprotected bench ROS line, {v:.1f} pts)"
+
+
+#: A clock time as the board words it (`notable._t`): "Fri 25 Dec 18:00 UTC".
+UTC_RE = re.compile(r"\b([A-Z][a-z]{2}) (\d{2}) ([A-Z][a-z]{2}) (\d{2}):(\d{2}) UTC\b")
+
+
+def eastern(text: str, near: datetime | None) -> str:
+    """`text` with the board's UTC clock times said in Eastern, like the waiver
+    deadline beside them. The page re-states its times in the reader's own
+    zone; a pushed comment cannot. The wording has no year: it is the one
+    closest to `near` (when the board was built) in which that date falls on
+    that weekday. A time that fits none stays as it is, still marked UTC."""
+    if near is None:
+        return text
+    from zoneinfo import ZoneInfo
+
+    def one(m: re.Match) -> str:
+        fits = []
+        for year in (near.year - 1, near.year, near.year + 1):
+            try:
+                t = datetime.strptime(f"{year} {m[2]} {m[3]} {m[4]}:{m[5]}",
+                                      "%Y %d %b %H:%M").replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
+            if t.strftime("%a") == m[1]:
+                fits.append(t)
+        if not fits:
+            return m[0]
+        t = min(fits, key=lambda t: abs(t - near)).astimezone(ZoneInfo("America/New_York"))
+        return f"{t:%a %d %b %I:%M %p} ET"
+    return UTC_RE.sub(one, text)
+
+
+def _built(record: Mapping) -> datetime | None:
+    try:
+        t = datetime.fromisoformat(str(record.get("generated") or ""))
+    except ValueError:
+        return None
+    return t if t.tzinfo else None
 
 
 def _where(back: Mapping) -> str:
@@ -285,7 +324,24 @@ def build_alerts(record: Mapping, *, trending: Sequence[Mapping] | None = None,
                          tuple(x for x in (n.description, n.where, n.url) if x)
                          + (tail if n.free_backup else warn if n.names_backup else ()),
                          PRIORITY_HIGH if n.free_backup else PRIORITY_DEFAULT, n.player_id))
-    return out
+    built = _built(record)
+    return [replace(a, lines=tuple(eastern(x, built) for x in a.lines)) for a in out]
+
+
+def season_over(record: Mapping, season_type: str, last_week: int) -> Alert | None:
+    """One closing alert, in place of every other, once the league has no
+    week left to win: the board's week is past `last_week` (the league's
+    final), or Sleeper's state says the NFL is past its regular season (its week
+    number then counts something else). Only the two words that mean "past" end
+    a season: "pre" is the next one starting, and an empty or unknown word is
+    not evidence, so the week alone decides."""
+    if int(record.get("week") or 0) <= last_week and season_type not in ("post", "off"):
+        return None
+    return Alert(f"season-over:s{record.get('season')}", "season",
+                 "Season over: Gridiron alerts are paused",
+                 (f"Your league's last week was week {last_week}, so there is nobody left to "
+                  f"claim, drop or start. This is the last alert of the season.",),
+                 PRIORITY_LOW)
 
 
 # -- ESPN news (GET-only, undocumented) ---------------------------------------

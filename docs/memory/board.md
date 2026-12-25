@@ -97,3 +97,5 @@ the player's kickoff is never stacked (the grader's own pre-kickoff rule).
 - 2026-12-25: a trending add is held when the same player was sent as trending in the last 72 h
   (`TREND_QUIET_HOURS`, read off the ledger comments' build times): the week in its key turns
   over early Tuesday and re-sent Monday night's list.
+- After the league's last week (`ros.HORIZON_END`, 17) or once Sleeper says `post` or `off`, one
+  closing alert (`season-over:s{season}`) replaces every other and no feed is read.
