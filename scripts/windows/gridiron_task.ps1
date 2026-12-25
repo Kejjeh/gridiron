@@ -33,8 +33,8 @@ param(
   [ValidateSet('Install','Status','Uninstall')]
   [string] $Action = 'Status',
   [string] $TaskName = 'Gridiron Sleeper Sync',
-  [string] $RepoRoot = "C:\Users\Joshua\Documents\Claude\Projects\Football-Live",
-  [string] $Python = "C:\Users\Joshua\Documents\Claude\Projects\Football\.venv\Scripts\python.exe",
+  [string] $RepoRoot = "$env:USERPROFILE\Documents\Claude\Projects\Football-Live",
+  [string] $Python = "$env:USERPROFILE\Documents\Claude\Projects\Football\.venv\Scripts\python.exe",
   [int]    $IntervalMinutes = 5
 )
 
