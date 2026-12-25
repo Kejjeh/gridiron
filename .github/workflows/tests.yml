@@ -4,7 +4,7 @@
 # absent. GitHub's Ubuntu runners ship both (google-chrome, node), so the
 # scenario tests run here for real.
 #
-# Read-only: installs from requirements-dev.txt, runs the smoke check and the
+# Read-only: installs from requirements-dev.txt, runs the import check and the
 # suite, writes nothing to the league or the cache store.
 name: Tests
 
@@ -40,7 +40,9 @@ jobs:
             requirements-dev.txt
       - name: Install runtime and development dependencies
         run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
-      - name: Smoke check (offline, under a minute)
-        run: python scripts/ci/smoke.py
-      - name: Full suite
-        run: python -m pytest -q -rs
+      # The smoke check's own tests are all in the suite below, so CI runs only
+      # its import stage: running them twice was about a third of the job.
+      - name: Import the load-bearing modules (offline)
+        run: python scripts/ci/smoke.py --imports-only
+      - name: Full suite, in parallel parts
+        run: python scripts/ci/parallel_suite.py
