@@ -470,6 +470,38 @@ def test_the_post_route_holds_a_trend_sent_hours_ago(cli, capsys):
     assert al.sent_keys(FakeGitHub.comments_by_issue[7][1:]) == {"trending:1:s2026w15"}
 
 
+@pytest.mark.parametrize("week,season_type,over", [
+    (17, "regular", False), (17, "", False), (18, "regular", True), (18, "", True),
+    (1, "post", True)])
+def test_after_the_league_s_last_week_one_closing_alert_replaces_all_others(
+        cli, monkeypatch, week, season_type, over):
+    """Week 18 and the NFL playoffs: the fantasy final was week 17, and every
+    alert would still name a claim deadline and a player to drop."""
+    monkeypatch.setattr(cli, "_season_type", lambda season: season_type)
+    monkeypatch.setattr(cli, "_get_json", lambda *a, **k: pytest.fail("no feed after the season")
+                        if over else [])
+    monkeypatch.setattr(cli, "_espn_to_sleeper", lambda season: {})
+    cuff = {"team": "JAX", "starter": back("lead", "Lead", "other"), "starter_opps": 20,
+            "backup": back("fa1", "Free One", "pool")}
+    rec, out = cli.tmp / "r.json", cli.tmp / "a.json"
+    rec.write_text(json.dumps({**record(handcuffs=[cuff]), "week": week}), encoding="utf-8")
+    assert cli.main(["build", "--record", str(rec), "--out", str(out), "--fetch"]) == 0
+    got = [a["key"] for a in json.loads(out.read_text(encoding="utf-8"))["alerts"]]
+    assert got == (["season-over:s2026"] if over else ["handcuff:s2026:fa1:lead"])
+
+
+def test_the_season_type_comes_from_the_cached_snapshot_and_missing_is_unknown(
+        cli, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from gridiron import ingest as ing
+    monkeypatch.setattr(ing, "RESEARCH_CACHE", tmp_path)
+    assert cli._season_type(2026) == ""
+    man = SimpleNamespace(read_json=lambda name: {"state": {"season_type": "post", "week": 1}}
+                          if name == "sleeper_league" else None)
+    monkeypatch.setattr(ing.Manifest, "load", lambda directory, season: man)
+    assert cli._season_type(2026) == "post"
+
+
 def test_without_the_secret_only_the_issue_is_used(cli, capsys):
     f = cli.tmp / "a.json"
     assert cli.main(["post", "--alerts", write_alerts(f, [al.Alert("k", "risk", "T", ())])]) == 0

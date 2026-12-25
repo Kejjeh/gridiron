@@ -71,7 +71,7 @@ PRIORITY_HIGH, PRIORITY_DEFAULT, PRIORITY_LOW = 4, 3, 2
 @dataclass(frozen=True)
 class Alert:
     key: str
-    kind: str                   # risk | opening | volume | collapse | handcuff | notable | hole | trending | news
+    kind: str                   # risk | opening | volume | collapse | handcuff | notable | hole | trending | news | season
     title: str
     lines: tuple[str, ...]
     priority: int = PRIORITY_DEFAULT
@@ -320,6 +320,21 @@ def build_alerts(record: Mapping, *, trending: Sequence[Mapping] | None = None,
                          PRIORITY_HIGH if n.free_backup else PRIORITY_DEFAULT, n.player_id))
     built = _built(record)
     return [replace(a, lines=tuple(eastern(x, built) for x in a.lines)) for a in out]
+
+
+def season_over(record: Mapping, season_type: str, last_week: int) -> Alert | None:
+    """One closing alert, in place of every other, once the league has no
+    week left to win: the board's week is past `last_week` (the league's
+    final), or Sleeper's state says the NFL is out of its regular season (its
+    week number then counts something else). None while the league is playing;
+    an empty `season_type` is unknown, and never ends a season by itself."""
+    if int(record.get("week") or 0) <= last_week and season_type in ("", "regular"):
+        return None
+    return Alert(f"season-over:s{record.get('season')}", "season",
+                 "Season over: Gridiron alerts are paused",
+                 (f"Your league's last week was week {last_week}, so there is nobody left to "
+                  f"claim, drop or start. This is the last alert of the season.",),
+                 PRIORITY_LOW)
 
 
 # -- ESPN news (GET-only, undocumented) ---------------------------------------
