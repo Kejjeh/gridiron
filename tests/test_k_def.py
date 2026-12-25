@@ -42,10 +42,12 @@ def test_kicker_and_defense_models_are_registered_with_their_evidence():
 
 # ------------------------------------------------------------------ scoring
 
-@pytest.mark.parametrize("pa,tier", [(0, "pts_allow_0"), (6, "pts_allow_1_6"),
-                                     (7, "pts_allow_7_13"), (20, "pts_allow_14_20"),
-                                     (27, "pts_allow_21_27"), (34, "pts_allow_28_34"),
-                                     (35, "pts_allow_35p"), (61, "pts_allow_35p")])
+@pytest.mark.parametrize("pa,tier", [  # both edges of every tier
+    (0, "pts_allow_0"), (1, "pts_allow_1_6"), (6, "pts_allow_1_6"),
+    (7, "pts_allow_7_13"), (13, "pts_allow_7_13"), (14, "pts_allow_14_20"),
+    (20, "pts_allow_14_20"), (21, "pts_allow_21_27"), (27, "pts_allow_21_27"),
+    (28, "pts_allow_28_34"), (34, "pts_allow_28_34"), (35, "pts_allow_35p"),
+    (61, "pts_allow_35p")])
 def test_points_allowed_tiers(pa, tier):
     assert points_allowed_tier(pa) == tier
 

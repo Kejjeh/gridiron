@@ -113,6 +113,31 @@ def test_alternatives_carry_a_z_score_and_a_noise_verdict():
     assert by_bench["w3"].delta_points < 0                # a worse bench WR is listed, negative
 
 
+def test_a_clearly_worse_bench_player_is_not_within_noise():
+    plan = plan_lineup([P("w1", "WR", 14, "START", sd=1), P("w2", "WR", 3, sd=1)], ["w1"], ("WR",))
+    a = plan.alternatives[0]
+    assert a.z < -5 and not a.within_noise
+
+
+def test_the_swap_offered_is_the_one_worth_most_points_not_the_surest():
+    """+5 with wide error bars beats a near-certain +4: the slot is chosen on
+    points, and the list runs from the most points down."""
+    r = [P("low", "RB", 5, "START", sd=10), P("mid", "RB", 6, "START", sd=0.1),
+         P("small", "RB", 7, sd=1), P("big", "RB", 10, sd=1)]
+    alts = plan_lineup(r, ["low", "mid"], ("RB", "FLEX")).alternatives
+    assert [(a.bench.sleeper_id, a.starter.sleeper_id, a.delta_points) for a in alts] == [
+        ("big", "low", 5.0), ("small", "low", 2.0)]
+
+
+def test_keeping_a_starter_in_his_slot_never_makes_the_lineup_illegal():
+    """The better RB started at FLEX. A WR now takes FLEX, so the RB has to
+    move to RB: trading them back would put a WR in the RB slot."""
+    r = [P("r1", "RB", 5, "START"), P("r2", "RB", 10, "START"), P("w", "WR", 20)]
+    plan = plan_lineup(r, ["r1", "r2"], ("RB", "FLEX"))
+    assert [p.sleeper_id for p in plan.best] == ["r2", "w"]
+    assert all(eligible(s, p.position) for s, p in zip(plan.slots, plan.best))
+
+
 def test_unknown_lock_state_abstains_from_everything():
     plan = plan_lineup(roster(), STARTERS, SLOTS, locks_known=False)
     assert "UNKNOWN" in plan.abstained

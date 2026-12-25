@@ -148,6 +148,18 @@ def test_kicker_fixture_covers_a_miss_and_a_long_make():
     assert column_total(KICKERS, "fg_made_50_59") > 0
 
 
+def test_every_kicking_column_scores_its_own_weight():
+    """No kicker in the fixture made one from 60, so a dropped column would
+    have gone unseen there."""
+    worth = {"fg_made_0_19": "fgm_0_19", "fg_made_20_29": "fgm_20_29",
+             "fg_made_30_39": "fgm_30_39", "fg_made_40_49": "fgm_40_49",
+             "fg_made_50_59": "fgm_50p", "fg_made_60_": "fgm_50p",
+             "pat_made": "xpm", "fg_missed": "fgmiss", "pat_missed": "xpmiss"}
+    for column, stat in worth.items():
+        assert KICKING_SCORING[stat] != 0
+        assert kicker_points({column: 1}, KICKING_SCORING) == KICKING_SCORING[stat], column
+
+
 # --- the rename itself -------------------------------------------------------
 
 def test_legacy_column_names_still_score():
