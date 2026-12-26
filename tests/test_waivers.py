@@ -6,7 +6,7 @@ import pytest
 
 from gridiron.lineup import Player, slot_order
 from gridiron.projection import Projection, abstain
-from gridiron.waivers import available_ids, build_board, droppable_players
+from gridiron.waivers import available_ids, build_board, droppable_players, rank_drops
 
 SLOTS = slot_order(None)
 
@@ -163,3 +163,47 @@ def test_no_droppable_player_abstains_with_a_reason():
     r = [P("q1", "QB", 20, "START", locked=True), P("d1", "DST", 0, "START", unprojected=True)]
     board = build_board(r, [P("fa", "QB", 30)], ["q1", "d1"], ("QB", "DST"), locks_known=True)
     assert "no droppable" in board.abstained
+
+
+def _named(r, add):
+    ids = {p.sleeper_id for p in r}
+    starters = [s if s in ids else "0" for s in STARTERS]
+    ups = build_board(r, [add], starters, SLOTS, locks_known=True).upgrades
+    return ups[0].drop.sleeper_id
+
+
+def test_a_quarterback_who_cannot_start_is_a_cheaper_drop_than_a_back():
+    """#45 item 5, week 13: the board named a 10.4-point back and passed over a
+    third quarterback worth 14.4 on paper and nothing to the lineup. The
+    kicker slot is empty here, so no old kicker is an option."""
+    r = [p for p in roster() if p.sleeper_id not in ("k1", "w3", "r3")]
+    r += [P("q2", "QB", 16), P("q3", "QB", 14.4),
+          P("r4", "RB", 10.4), P("w4", "WR", 10.8)]
+    assert _named(r, P("fa_k", "K", 9)) == "q3"
+    starters = [s if s != "k1" else "0" for s in STARTERS]
+    ranked = [p.sleeper_id for p in rank_drops(droppable_players(r), r, starters, SLOTS)]
+    assert ranked[0] == "q3"
+
+
+def test_a_replaced_kicker_is_the_drop_not_a_bench_back():
+    r = [p for p in roster() if p.sleeper_id != "k1"] + [P("k1", "K", 7, "START")]
+    assert _named(r, P("fa_k", "K", 9)) == "k1"
+
+
+@pytest.mark.parametrize("started", [False, True])
+def test_the_only_backup_quarterback_is_not_the_drop(started):
+    """Also once the starter's game has kicked off, when no cover is needed
+    this week: he is still the only backup."""
+    r = [P("q1", "QB", 20, "START", locked=started)] + roster()[1:] + [P("q2", "QB", 12)]
+    assert _named(r, P("fa_rb", "RB", 13)) != "q2"
+
+
+def test_a_better_quarterback_does_not_cost_the_old_one_when_a_weaker_bench_back_is_there():
+    r = [p for p in roster() if p.sleeper_id not in ("w3", "t2")]
+    assert _named(r, P("fa_qb", "QB", 25)) == "r3"         # not q1, now the only backup
+
+
+def test_the_drop_order_never_puts_a_starter_before_a_bench_player():
+    r = roster()
+    ranked = [p.sleeper_id for p in rank_drops(droppable_players(r), r, STARTERS, SLOTS)]
+    assert set(ranked[:3]) == {"w3", "t2", "r3"}
