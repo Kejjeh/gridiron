@@ -852,8 +852,8 @@ From the checkout, in PowerShell (no admin, no stored password):
 ```
 powershell -ExecutionPolicy Bypass -File .\scripts\windows\gridiron_task.ps1 `
   -Action Install `
-  -RepoRoot "C:\Users\Joshua\Documents\Claude\Projects\Football-Live" `
-  -Python   "C:\Users\Joshua\Documents\Claude\Projects\Football\.venv\Scripts\python.exe"
+  -RepoRoot "$env:USERPROFILE\Documents\Claude\Projects\Football-Live" `
+  -Python   "$env:USERPROFILE\Documents\Claude\Projects\Football\.venv\Scripts\python.exe"
 ```
 
 `-Action Status` reports both the task's view (last/next run) and the sync's

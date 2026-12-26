@@ -1,7 +1,7 @@
 """SEASON_YEAR + league constants. Season rollover = bump ONE number here.
 
 STATUS: VERIFIED 2026-09-08 against the Sleeper API (league 1389720742551093249,
-"Take Mahomes, Country Road") and Josh's settings screenshots. Every value
+"Take Mahomes, Country Road") and the owner's settings screenshots. Every value
 below was read from `scoring_settings` / `roster_positions` on the league
 object; the pull script is scripts/research/pull_sleeper.py and the raw JSON
 is cached (gitignored) under data/research/cache/draft2026/.
@@ -60,7 +60,7 @@ IR_ALLOW_FLAGS: dict[str, str] = {
     "COV": "reserve_allow_cov", "DNR": "reserve_allow_dnr"}
 FLEX_ELIGIBLE: tuple[str, ...] = ("RB", "WR", "TE")
 
-# Draft: snake, 15 rounds, 60 s pick clock, Josh holds slot 1 of 12.
+# Draft: snake, 15 rounds, 60 s pick clock, the owner holds slot 1 of 12.
 DRAFT_ROUNDS = 15
 DRAFT_TYPE = "snake"
 MY_DRAFT_SLOT = 1
