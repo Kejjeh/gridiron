@@ -70,7 +70,7 @@ PRIORITY_HIGH, PRIORITY_DEFAULT, PRIORITY_LOW = 4, 3, 2
 
 @dataclass(frozen=True)
 class Alert:
-    key: str
+    key: str                    # one ledger key, or several separated by spaces
     kind: str                   # risk | opening | volume | collapse | handcuff | notable | hole | trending | news | season
     title: str
     lines: tuple[str, ...]
@@ -202,6 +202,7 @@ def build_alerts(record: Mapping, *, trending: Sequence[Mapping] | None = None,
                          PRIORITY_HIGH if holder == "pool" else PRIORITY_DEFAULT,
                          str(b.get("id") or "")))
 
+    from gridiron.ids import nflverse_team
     openings: dict[tuple[str, str], list[Mapping]] = {}
     for w in watch.get("work") or ():
         w = _m(w)
@@ -225,7 +226,12 @@ def build_alerts(record: Mapping, *, trending: Sequence[Mapping] | None = None,
         vacated = why.split(":", 1)[1].split(";", 1)[0].strip() if ":" in why else why
         names = "; ".join(f"{w.get('name')} ({str(w.get('why') or '').rsplit(';', 1)[-1].strip()})"
                           for w in ws)
-        out.append(Alert(f"opening:{team}:{pos}:s{season}w{week}", "opening",
+        # one ledger key per absence behind the role, never the board's week:
+        # a player still out next week is not news (rule #8), and a second one
+        # out at the same role is
+        role = f"opening:{team}:{pos}:s{season}"
+        gone = _m(watch.get("vacated")).get(f"{nflverse_team(team)}:{pos}") or ()
+        out.append(Alert(" ".join(f"{role}:{v}" for v in gone) or f"{role}w{week}", "opening",
                          f"Role opening at {team} {pos}: free agents behind it",
                          (vacated[:1].upper() + vacated[1:], f"Free in your league: {names}")
                          + tail, PRIORITY_HIGH, str(ws[0].get("id") or "")))
@@ -438,11 +444,25 @@ def sent_keys(bodies: Iterable[str]) -> set[str]:
     return out
 
 
+#: An opening's ledger key: the absence, then the week of his last stat line.
+ABSENCE_RE = re.compile(r"^(opening:.+:wk)(\d+)$")
+
+
+def _posted(alert: Alert, sent: set[str]) -> bool:
+    """Every key of the alert is in the ledger. An absence also counts as
+    posted under the week before: a player ruled out right after a game is
+    alerted before that game's box score lands and moves his last line on."""
+    def one(key: str) -> bool:
+        m = ABSENCE_RE.match(key)
+        return key in sent or bool(m) and f"{m[1]}{int(m[2]) - 1}" in sent
+    return all(one(k) for k in alert.key.split())
+
+
 def new_alerts(alerts: Sequence[Alert], sent: set[str]) -> list[Alert]:
     seen, out = set(sent), []
     for a in sorted(alerts, key=lambda a: (-a.priority, a.kind, a.key)):
-        if a.key not in seen:
-            seen.add(a.key)
+        if not _posted(a, seen):
+            seen.update(a.key.split())
             out.append(a)
     return out
 

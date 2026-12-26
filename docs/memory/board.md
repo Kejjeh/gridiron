@@ -97,6 +97,9 @@ the player's kickoff is never stacked (the grader's own pre-kickoff rule).
   (`issues: write`, stdlib only) posts NEW keys to the "Gridiron alerts" issue and ntfy
   (`GRIDIRON_NTFY_TOPIC`). The issue's comment markers are the dedupe ledger, never the cache.
 - `post --test` / dispatch `alert_test` is the delivery test; `status` is the health route.
+- A role opening is keyed by the ABSENCE (`opening:{team}:{pos}:s{season}:{id}:wk{last line}`, one
+  key per player out; record `watch.vacated`), never the board's week: still out next week is not
+  news, a second player out at the role is.
 - Research only: an alert names a drop to check and the deadline (injury news: only when it
   names a free backup); nothing is submitted.
 - 2026-12-04: the watch's notable rows (`alert` true) post too, key `notable:{id}:{when}`; a

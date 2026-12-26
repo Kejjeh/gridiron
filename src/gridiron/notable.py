@@ -55,7 +55,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from gridiron.designations import unread
-from gridiron.ids import normalize_id
+from gridiron.ids import normalize_id, nflverse_team
 from gridiron.league_config import (DEFAULT_SCORING, WAIVER_CLEAR_DAYS,
                                     WAIVER_CLEAR_WEEKDAY, ScoringRules)
 from gridiron.lineup import Player, eligible
@@ -634,6 +634,10 @@ class FreeAgentWatch:
     #: comparable record could say. Every current row is carried (no pruning:
     #: the keys ARE the previous build's list).
     work_since: Mapping[str, datetime | None] = field(default_factory=dict)
+    #: "team:position" (nflverse) of every role an "opening" row is behind ->
+    #: the absences that vacated it (`openings.Vacancy.key`): what makes an
+    #: opening alert new.
+    vacated: Mapping[str, Sequence[str]] = field(default_factory=dict)
     #: False when the build had no box scores to read usage from.
     work_known: bool = True
     #: RB starters whose role is at risk this week (`RiskRow`), alerts first.
@@ -685,6 +689,7 @@ class FreeAgentWatch:
                 "pool_since": {k: _iso(v) for k, v in sorted(self.pool_since.items())},
                 "work": [w.record() for w in self.work], "work_total": len(self.work),
                 "work_known": self.work_known,
+                "vacated": {k: list(v) for k, v in sorted(self.vacated.items())},
                 "work_since": {k: _iso(v) for k, v in sorted(self.work_since.items())},
                 "risk": [r.record() for r in self.risk], "risk_total": len(self.risk),
                 "risk_known": self.risk_known, "risk_tags_fresh": self.risk_tags_fresh,
@@ -766,11 +771,10 @@ def build_watch(pool: Sequence[Player], *, sleeper_players: Mapping[str, Mapping
         rec = sleeper_players.get(normalize_id(p.sleeper_id)) or {}
         return p.projection.is_withheld or str(rec.get("injury_status") or "").upper() in outs
 
-    openings = opening_reasons(
-        pool, sleeper_players,
-        find_vacancies(sleeper_players, lines, through_week=through_week,
-                       gsis_of=gsis_of or (lambda sid: None)),
-        lines, sits=sits_of) if lines else {}
+    vacancies = find_vacancies(sleeper_players, lines, through_week=through_week,
+                               gsis_of=gsis_of or (lambda sid: None))
+    openings = opening_reasons(pool, sleeper_players, vacancies, lines,
+                               sits=sits_of) if lines else {}
     work: list[WorkRow] = []
 
     notable: list[NotableFreeAgent] = []
@@ -884,6 +888,10 @@ def build_watch(pool: Sequence[Player], *, sleeper_players: Mapping[str, Mapping
         work_since[r.key] = since
         rows.append(replace(r, first_seen=since, alert=since is not None
                             and timedelta(0) <= now - since <= window_s))
+    roles = {(nflverse_team(r.player.team), str(r.player.position or "").upper())
+             for r in rows if r.kind == "opening"}
+    vacated = {f"{t}:{pos}": tuple(v.key for v in vacancies.get((t, pos), ()))
+               for t, pos in roles}
     rows.sort(key=lambda r: (0 if r.alert else 1, 0 if r.kind == "opening" else 1,
                              -r.weight, r.place, r.player.name))
     if usage_frame is not None and not lines:
@@ -1015,7 +1023,8 @@ def build_watch(pool: Sequence[Player], *, sleeper_players: Mapping[str, Mapping
                           prior_loaded=bool(prior), drops_known=not drops_note,
                           pool_since={k: v for k, v in pool_since.items()
                                       if now - v <= window_s},
-                          work=tuple(rows), work_since=work_since, work_known=bool(lines),
+                          work=tuple(rows), work_since=work_since, vacated=vacated,
+                          work_known=bool(lines),
                           risk=tuple(risk_rows), risk_since=risk_since, risk_known=risk_known,
                           risk_tags_fresh=risk_known and tags_fresh, risk_tag_since=tag_since,
                           handcuffs=tuple(cuff_rows), collapses=tuple(collapse_rows))

@@ -188,6 +188,11 @@ def test_the_watch_carries_both_misses_openings_first():
     assert [r.player.sleeper_id for r in out.work] == ["vol"]
 
 
+def test_the_watch_records_who_vacated_each_role_and_the_week_of_his_last_line():
+    w = watch([P("back2", "RB", "NOO")])
+    assert w.record()["vacated"] == {"NOO:RB": ["lead:wk8"]}
+
+
 def test_a_new_row_alerts_for_48_hours_and_a_legacy_record_alerts_nothing():
     first = watch(POOL)
     rec = {"radar": {"pool": [{"id": "x"}]}, "watch": {**first.record(), "work_since": {}},
