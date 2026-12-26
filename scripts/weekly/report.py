@@ -28,6 +28,7 @@ from gridiron.ids import Crosswalk, sleeper_gsis_overlay
 from gridiron.league_config import (MY_SLEEPER_USERNAME, SEASON_YEAR,
                                     SETTINGS_VERIFIED)
 from gridiron.paths import OUTPUTS, ensure_dirs
+from gridiron.render_week import EXIT_SEASON_OVER, resolve_render_week
 from gridiron.scoring import ScoringCoverage, scoring_coverage
 from gridiron.sleeper import find_owner_id, owner_roster
 from gridiron.usage import player_weeks, season_to_date, weeks_present
@@ -116,9 +117,21 @@ def main(argv: list[str] | None = None) -> int:
               f"Re-run pull_week.py.", file=sys.stderr)
         return 2
 
-    report_week = int(args.week or state.get("week") or 0)
+    owner_id = find_owner_id(snapshot, args.owner)
+    if owner_id is None:
+        print(f"Owner {args.owner!r} not found in the cached league users.",
+              file=sys.stderr)
+        return 2
+    roster = owner_roster(snapshot.get("rosters") or [], owner_id)
+    if roster is None:
+        print(f"No roster owned by {args.owner!r} in the cached league.",
+              file=sys.stderr)
+        return 2
+
+    report_week = resolve_render_week(state, args.week)
+    if report_week is None:
+        return EXIT_SEASON_OVER
     if report_week < 1:
-        # Sleeper reports week 0 between seasons. There is no week to report.
         print(f"No in-season week to report: Sleeper state is season "
               f"{state_season}, week {state.get('week')!r}, type "
               f"{str(state.get('season_type') or 'unknown')!r}. Pass --week "
@@ -161,17 +174,6 @@ def main(argv: list[str] | None = None) -> int:
         skill = weekly.loc[weekly["position"].isin(["QB", "RB", "WR", "TE", "K"])]
         std = season_to_date(player_weeks(skill, snaps, crosswalk),
                              through_week=ctx.stats_through)
-
-    owner_id = find_owner_id(snapshot, args.owner)
-    if owner_id is None:
-        print(f"Owner {args.owner!r} not found in the cached league users.",
-              file=sys.stderr)
-        return 2
-    roster = owner_roster(snapshot.get("rosters") or [], owner_id)
-    if roster is None:
-        print(f"No roster owned by {args.owner!r} in the cached league.",
-              file=sys.stderr)
-        return 2
 
     report = build_report(
         context=ctx, sources=sources, roster=roster, sleeper_players=players,

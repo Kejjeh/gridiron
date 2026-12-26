@@ -142,6 +142,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       site: ${{ steps.site.outcome }}
+      season_over: ${{ steps.render.outputs.season_over }}
     env:
       PYTHONPATH: src
       CARRY_DIR: .carry
@@ -270,7 +271,15 @@ jobs:
         # row each time it changes, carried in the store (the store's ~10 h
         # of records cannot hold a Saturday-to-Sunday timing; #29 item 2).
         # Public NFL ids and Sleeper's public projections only.
-        run: python scripts/weekly/dashboard.py --write --feed-log "$CARRY_DIR/starter_feed/season2026.csv"
+        # EXIT_SEASON_OVER (gridiron.render_week) leaves the last site in place.
+        run: |
+          rc=0
+          python scripts/weekly/dashboard.py --write --feed-log "$CARRY_DIR/starter_feed/season2026.csv" || rc=$?
+          if [ "$rc" -eq 4 ]; then
+            echo 'season_over=true' >> "$GITHUB_OUTPUT"
+          else
+            exit "$rc"
+          fi
 
       # Proactive alerts, built from the record just written plus two
       # GET-only, unauthenticated feeds: Sleeper's trending adds (about 1 KB)
@@ -279,7 +288,7 @@ jobs:
       # the `notify` job below posts what is new. Never fatal: a failed feed
       # is a note in the file, and a failed step costs no page.
       - name: Build proactive alerts (record + GET-only feeds)
-        if: steps.render.outcome == 'success'
+        if: steps.render.outcome == 'success' && steps.render.outputs.season_over != 'true'
         continue-on-error: true
         run: python scripts/weekly/alerts.py build --fetch
 
@@ -290,7 +299,7 @@ jobs:
       # wrote and never modifies it. Not fatal: a missing Game Day page must
       # not cost the board.
       - name: Render the Game Day page
-        if: always()
+        if: always() && steps.render.outputs.season_over != 'true'
         continue-on-error: true
         env:
           GRIDIRON_WEEK: ${{ inputs.week }}
@@ -329,7 +338,9 @@ jobs:
           SLEEPER_OUTCOME: ${{ steps.sleeper.outcome }}
           NFLVERSE_OUTCOME: ${{ steps.nflverse.outcome }}
           RENDER_OUTCOME: ${{ steps.render.outcome }}
+          SEASON_OVER: ${{ steps.render.outputs.season_over }}
         run: |
+          if [ "$SEASON_OVER" = "true" ]; then RENDER_OUTCOME="season over"; fi
           {
             echo '### Weekly dashboard'
             # "Built" used to be printed unconditionally, directly above the
@@ -383,14 +394,14 @@ jobs:
       # The carried starter-feed log (#29 item 2) beside the grade ledger, so
       # the artifact keeps its data/ root (fetch_record.py reads that layout).
       - name: Stage the starter-feed log for the artifact
-        if: always()
+        if: always() && steps.render.outputs.season_over != 'true'
         continue-on-error: true
         run: |
           mkdir -p data/ledger/starter_feed
           cp "$CARRY_DIR"/starter_feed/season*.csv data/ledger/starter_feed/ 2>/dev/null || true
 
       - name: Upload the dashboard run artifact
-        if: always()
+        if: always() && steps.render.outputs.season_over != 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dashboard
@@ -417,7 +428,7 @@ jobs:
       # NOT `if: always()`: a run whose render failed has no site to offer.
       - name: Package the public site (two allowlisted pages and the app icons, verbatim)
         id: site
-        if: vars.GRIDIRON_PUBLIC_PUBLICATION == 'true'
+        if: vars.GRIDIRON_PUBLIC_PUBLICATION == 'true' && steps.render.outputs.season_over != 'true'
         run: python scripts/cloud/pages_site.py build --source data/outputs/dashboard --out .site
 
       # The Pages artifact holds .site/ and nothing else. No JSON record, no
@@ -476,6 +487,7 @@ jobs:
     # its keys would carry that week and read as new. The test route still runs.
     if: >-
       needs.render.result == 'success' &&
+      needs.render.outputs.season_over != 'true' &&
       (github.event_name == 'schedule' ||
        (github.event_name == 'workflow_dispatch' && (inputs.week == '' || inputs.alert_test)))
     runs-on: ubuntu-latest
