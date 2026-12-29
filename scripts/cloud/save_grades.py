@@ -1,0 +1,112 @@
+"""save_grades.py — add finished weeks to the repository's grade ledger.
+
+    python scripts/cloud/save_grades.py CARRIED_DIR COMMITTED_DIR
+
+The cloud build grades a week by itself (`grade_week.py --finished`), but its
+ledger lives in an Actions cache and a 14-day run artifact. This copies the
+weeks `data/ledger/grades/season<YYYY>.csv` lacks out of the carried copy.
+
+  * A week the repository already has is never touched: every old line keeps
+    its bytes, so a grade someone made by hand stands.
+  * One row a week. Of two carried rows for one week the later grade wins,
+    as on the board (`gridiron.grading.one_per_week`).
+  * The repository is public. A row holds numbers, UTC times and an archive
+    name, or the whole file is refused and nothing is written.
+
+A changed header is refused too: when `grade_week.FIELDS` changes, commit the
+season file with its new header by hand, and the next build goes on from it.
+A new season's file takes the newest committed file's header.
+
+Standard library only: the job that runs it may write to the repository, so it
+installs nothing. Exit 1 = refused.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+NAME = re.compile(r"season(\d{4})\.csv")
+ARCHIVE = re.compile(r"week(\d{2})_\d{8}T\d{6}Z_[0-9a-f]{8}\.json")
+TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00")
+NUMBER = re.compile(r"(-?\d+(\.\d+)?(e-?\d+)?)?", re.ASCII)
+WEEK = re.compile(r"[1-9]|1[0-8]")
+TIMES = ("archive_built", "graded_at")
+EOL = b"\r\n"
+
+
+class Refused(ValueError):
+    pass
+
+
+def parse(data: bytes, season: str) -> tuple[bytes, list[tuple[int, str, bytes]]]:
+    """The header line, and (week, graded_at, line) per row; lines keep their bytes."""
+    if not data.endswith(EOL) or not data.isascii():
+        raise Refused("not a ledger as grade_week.py writes it")
+    header, *lines = data[:-2].split(EOL)
+    columns = header.decode().split(",")
+    if len(set(columns)) != len(columns) or not {"season", "week", "archive", *TIMES} <= set(columns):
+        raise Refused("unknown header")
+    rows = []
+    for n, line in enumerate(lines, 2):
+        values = line.decode().split(",")
+        if len(values) != len(columns):
+            raise Refused(f"line {n}: {len(values)} values for {len(columns)} columns")
+        row = dict(zip(columns, values))
+        archive = ARCHIVE.fullmatch(row["archive"])
+        if (row["season"] != season or not WEEK.fullmatch(row["week"])
+                or not archive or int(archive[1]) != int(row["week"])):
+            raise Refused(f"line {n}: season, week and archive do not agree")
+        for column, value in row.items():
+            if column != "archive" and not (TIME if column in TIMES else NUMBER).fullmatch(value):
+                raise Refused(f"line {n}: {column} holds something else than expected")
+        rows.append((int(row["week"]), row["graded_at"], line))
+    return header, rows
+
+
+def add_missing(committed: bytes, carried: bytes, season: str) -> tuple[bytes, list[int]]:
+    """The committed ledger with the weeks it lacks, and which those are."""
+    header, old = parse(committed, season)
+    carried_header, rows = parse(carried, season)
+    if carried_header != header:
+        raise Refused("the carried header is not the committed one")
+    have = {week for week, _, _ in old}
+    new = {week: (week, at, line) for week, at, line in sorted(rows, key=lambda r: r[1])
+           if week not in have}
+    if not new:
+        return committed, []
+    lines = [line for _, _, line in sorted([*old, *new.values()], key=lambda r: r[0])]
+    return EOL.join([header, *lines]) + EOL, sorted(new)
+
+
+def main(argv: list[str]) -> int:
+    carried_dir, committed_dir = map(Path, argv)
+    carried = sorted(carried_dir.glob("season*.csv"))
+    if not carried:
+        print("[grades] this run carried no ledger")
+    writes = []
+    for source in carried:
+        try:
+            name = NAME.fullmatch(source.name)
+            if not name:
+                raise Refused("not a season file")
+            target = committed_dir / source.name
+            if target.exists():
+                committed = target.read_bytes()
+            else:                         # a new season starts from the last header
+                last = max(committed_dir.glob("season*.csv")).read_bytes()
+                committed = last.split(EOL)[0] + EOL
+            ledger, weeks = add_missing(committed, source.read_bytes(), name[1])
+        except Refused as err:
+            print(f"::warning::Season grades not saved: {err}")
+            return 1
+        print(f"[grades] {name[1]}: " + (f"added week {', '.join(map(str, weeks))}" if weeks else "nothing new"))
+        if weeks:
+            writes.append((target, ledger))
+    for target, ledger in writes:
+        target.write_bytes(ledger)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

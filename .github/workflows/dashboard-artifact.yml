@@ -529,3 +529,46 @@ jobs:
             exit 0
           fi
           python scripts/weekly/alerts.py post --alerts "$f"
+
+  # The grade ledger's durable copy: the finished weeks the repository's
+  # data/ledger/grades/ lacks, committed to main. Its own job so that
+  # `contents: write` exists nowhere near the code that fetches and renders;
+  # it installs nothing, runs only for main, and commits only that ledger.
+  # The rows come from this run's own cache entry, so they are saved also when
+  # the render failed or the season is over. Nothing waits for this job: a
+  # refused file or a push that lost a race is a warning, and the next build
+  # tries again. A push made with this token starts no workflow.
+  save_grades:
+    needs: render
+    if: >-
+      !cancelled() && needs.render.result != 'skipped' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the newest main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+
+      - name: Restore the store this run just saved
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .carry
+          key: gridiron-decisions-${{ github.run_id }}
+
+      - name: Add the weeks the repository lacks
+        run: python3 scripts/cloud/save_grades.py .carry/grades data/ledger/grades
+
+      - name: Commit them, if there were any
+        run: |
+          git add -- 'data/ledger/grades/season*.csv'
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -q -m 'Save finished weeks to the season grade ledger'
+          git push origin HEAD:main || { echo '::warning::Season grades not pushed; the next build tries again'; exit 1; }
