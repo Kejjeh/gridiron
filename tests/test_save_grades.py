@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import test_grade_week as G
 
 ROOT = Path(__file__).resolve().parent.parent
 DASH = (ROOT / ".github" / "workflows" / "dashboard-artifact.yml").read_text("utf-8")
@@ -62,6 +63,7 @@ def test_a_missing_week_goes_where_it_belongs():
 @pytest.mark.parametrize("carried, why", [
     (OLD + row(12, decisions="A. Player"), "a name"),
     (OLD + row(12, k_n="<b>"), "markup"),
+    (OLD + row(12, decisions="1234567890123456789"), "an id, not a count"),
     (OLD + row(12, archive="week12_roster.json"), "not an archive name"),
     (OLD + row(12, archive="week13_20261206T174600Z_0a1b2c3d.json"), "week and archive disagree"),
     (OLD + row(19), "no such week"),
@@ -95,24 +97,42 @@ def test_a_new_season_starts_its_own_file(tmp_path):
     assert (dst / "season2026.csv").read_bytes() == OLD
 
 
+def test_what_the_grader_writes_is_what_the_saver_accepts(tmp_path):
+    """A refusal is only a warning in a green run, so a change to the grader
+    that the saver would refuse has to fail here. New columns: commit the
+    season file with its new header in the same change."""
+    assert HEADER == list(G.GW.FIELDS)
+    archives, actuals = G._setup(tmp_path)
+    assert G.GW.main(["--week", "3", "--season", "2026", "--archives", str(archives),
+                      "--before", "2026-09-27T17:00:00Z", "--actuals-record", str(actuals),
+                      "--grades-dir", str(tmp_path / "carried")]) == 0
+    carried = (tmp_path / "carried" / "season2026.csv").read_bytes()
+    header_only = OLD.split(b"\r\n")[0] + b"\r\n"
+    assert sg.add_missing(header_only, carried, "2026") == (carried, [3])
+
+
 # ---------------------------------------------------- the workflow's job
 
 JOB = DASH[DASH.index("\n  save_grades:"):] if "\n  save_grades:" in DASH else ""
 
 
 def test_the_job_may_write_but_only_on_main_and_away_from_the_build():
-    for wanted in ("needs: render", "github.ref == 'refs/heads/main'",
-                   "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')",
-                   "needs.render.result != 'skipped'", "timeout-minutes: 5",
-                   "\n    continue-on-error: true\n", "permissions:\n      contents: write\n    steps:", "ref: main"):
+    condition = JOB[JOB.index("if: >-") + 6:JOB.index("    runs-on:")]
+    assert " ".join(condition.split()) == (
+        "!cancelled() && needs.render.result != 'skipped' && github.ref == 'refs/heads/main' && "
+        "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')")
+    for wanted in ("needs: render", "timeout-minutes: 5", "\n    continue-on-error: true\n", "permissions:\n      contents: write\n    steps:", "ref: main"):
         assert wanted in JOB, wanted
-    for forbidden in ("pip ", "secrets.", "--force", "-f ", "pull_request"):
+    for forbidden in ("pip ", "secrets.", "--force", "-f ", "pull_request",
+                      "persist-credentials"):      # the push needs the checkout's token
         assert forbidden not in JOB, forbidden
     assert "save_grades" not in DASH[:DASH.index("\n  save_grades:")], "nothing waits for it"
 
 
 def test_it_reads_exactly_the_store_the_build_saved():
-    save = DASH[DASH.index("actions/cache/save@"):]
+    assert '--carry-grades "$CARRY_DIR/grades"' in DASH and ".carry/grades " in JOB
+    before, save = DASH.split("actions/cache/save@")
+    assert before.rsplit("- name:", 1)[1].count("if: always()") == 1, "also after a failed render"
     key = re.search(r"key: (.+)", save)[1]
     assert re.search(r"CARRY_DIR: (.+)", DASH)[1] == re.search(r"path: (.+)", JOB)[1] == ".carry"
     assert key == re.search(r"key: (.+)", JOB)[1] == "gridiron-decisions-${{ github.run_id }}"

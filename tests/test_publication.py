@@ -96,7 +96,8 @@ def test_the_deploy_is_a_separate_job_holding_the_only_pages_permissions():
     for perm in ("pages: write", "id-token: write"):
         assert granted(DASH, perm) == 1 and granted(publish, perm) == 1, perm
     saver = _section(DASH, "\n  save_grades:")          # the last job; see test_save_grades.py
-    assert granted(DASH, "contents: write") == 1 and granted(saver, "contents: write") == 1
+    assert granted(saver, "contents: write") == 1
+    assert sum("contents: write" in l for l in DASH.splitlines() if not l.lstrip().startswith("#")) == 1
     assert "needs: render" in publish
     assert "environment:\n      name: github-pages" in publish
     assert "timeout-minutes:" in publish

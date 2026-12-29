@@ -61,7 +61,8 @@ Sleeper's player map, or submits anything to the league.
   week that has a row. The ledger rides the carry store (`.carry/grades/`),
   and the `save_grades` job commits the weeks the repository lacks
   (`scripts/cloud/save_grades.py`; a changed `FIELDS` header has to be
-  committed by hand first). The board renders it as the **Report card**.
+  committed by hand first). Correct a committed row by editing it: a deleted
+  one comes back from the store. The board renders it as the **Report card**.
 - **Board trend chips**: each roster row shows the `usage` trend label, a
   bar sparkline of opportunities per week (a week with no line is a gap,
   not a zero) and the last game's snaps; free-agent rows carry the chip too.

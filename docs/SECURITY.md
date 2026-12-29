@@ -16,6 +16,7 @@ The repository, the site, the run artifacts, the Actions cache and every log are
 | Raw prop lines | Actions cache, encrypted | Never committed, uploaded or logged in the clear. The cache is public |
 | The ntfy topic | Actions secret | Anyone who knows it can read the pushes. Treat it as a password |
 | The right to publish and to comment | The `publish` and `notify` jobs only | The job that installs and renders holds `contents: read` |
+| The right to write to main | The `save_grades` job only | It installs nothing, runs only for main, and commits only `data/ledger/grades/season<YYYY>.csv`, after a check that lets through numbers, times and archive names |
 | Leaguemates | Sleeper's open API | On the pages they are a roster number, never a name |
 
 ## What does not need protecting
