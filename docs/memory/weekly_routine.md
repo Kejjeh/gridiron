@@ -59,7 +59,8 @@ Sleeper's player map, or submits anything to the league.
   Tuesday grade exist), grades each week once it is final in the schedule,
   from the season cache the pull step already holds, and never regrades a
   week that has a row. The ledger rides the carry store (`.carry/grades/`),
-  and the `save_grades` job commits the weeks the repository lacks
+  and the `save_grades` job gets it as text and commits the weeks the
+  repository lacks
   (`scripts/cloud/save_grades.py`; a changed `FIELDS` header has to be
   committed by hand first). Correct a committed row by editing it: a deleted
   one comes back from the store. The board renders it as the **Report card**.

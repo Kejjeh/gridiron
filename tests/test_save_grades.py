@@ -3,10 +3,11 @@
 Weeks 12 on lived only in an Actions cache and a 14-day run artifact. The
 script half is tested on the committed ledger plus made-up later weeks. The
 workflow half runs the job's own shell lines against a local repository; the
-real token and cache are proved only by the first run on main.
+real token and job output are proved only by the first run on main.
 """
 from __future__ import annotations
 
+import base64
 import importlib.util
 import os
 import re
@@ -36,6 +37,11 @@ def row(week: int, graded: str = "2026-12-08T07:00:00+00:00", **changed) -> byte
     r = {**LAST, "week": str(week), "archive": f"week{week:02d}_20261206T174600Z_0a1b2c3d.json",
          "graded_at": graded, **changed}
     return ",".join(r[c] for c in HEADER).encode() + b"\r\n"
+
+
+def hand(monkeypatch, data: bytes | str) -> None:
+    """The job output as the build writes it, or a raw string."""
+    monkeypatch.setenv("SEASON_GRADES", data if isinstance(data, str) else base64.b64encode(data).decode())
 
 
 def weeks(ledger: bytes) -> list[int]:
@@ -73,28 +79,41 @@ def test_a_missing_week_goes_where_it_belongs():
     (OLD + row(12)[:-2], "cut off"),
     ((OLD + row(12)).replace(b"\r\n", b"\n"), "other line ends"),
     ((OLD + row(12)).replace(b"season,week", b"week,season", 1), "another header"),
-    (b"", "empty"),
+    (OLD.split(b"\r\n")[0] + b"\r\n" + row(1, season="2028"), "two seasons ahead"),
+    (OLD.split(b"\r\n")[0] + b"\r\n" + row(1, season="2025"), "a season that is over"),
+    (OLD.split(b"\r\n")[0] + b"\r\n", "no rows"),
+    (b"\n::notice::x,season,week,archive\r\n2026,1,2,3\r\n", "a header that writes to the log"),
+    ("%%%", "not base64"),
+    (base64.b64encode(OLD + row(12)).decode()[:-8], "cut off on the way"),
+    (base64.b64encode(OLD + row(12)).decode() + "\n", "a line too many"),
+    ("é", "not text the build writes"),
 ])
-def test_anything_but_ledger_rows_is_refused(tmp_path, capsys, carried, why):
-    src, dst = tmp_path / "carried", tmp_path / "repo"
-    for d, data in ((src, carried), (dst, OLD)):
-        d.mkdir()
-        (d / "season2026.csv").write_bytes(data)
-    assert sg.main([str(src), str(dst)]) == 1, why
-    assert (dst / "season2026.csv").read_bytes() == OLD, why
+def test_anything_but_ledger_rows_is_refused(tmp_path, monkeypatch, capsys, carried, why):
+    (tmp_path / "season2026.csv").write_bytes(OLD)
+    hand(monkeypatch, carried)
+    assert sg.main([str(tmp_path)]) == 1, why
+    assert [p.name for p in tmp_path.iterdir()] == ["season2026.csv"], why
+    assert (tmp_path / "season2026.csv").read_bytes() == OLD, why
     out = capsys.readouterr().out
-    assert out.startswith("::warning::") and "Player" not in out
+    assert out.startswith("::warning::") and "Player" not in out and out.count("\n") == 1
 
 
-def test_a_new_season_starts_its_own_file(tmp_path):
-    src, dst = tmp_path / "carried", tmp_path / "repo"
-    src.mkdir(), dst.mkdir()
-    (dst / "season2026.csv").write_bytes(OLD)
-    first = row(1, season="2027")
-    (src / "season2027.csv").write_bytes(OLD.split(b"\r\n")[0] + b"\r\n" + first)
-    assert sg.main([str(src), str(dst)]) == 0
-    assert (dst / "season2027.csv").read_bytes() == OLD.split(b"\r\n")[0] + b"\r\n" + first
-    assert (dst / "season2026.csv").read_bytes() == OLD
+def test_no_ledger_saves_nothing(tmp_path, monkeypatch):
+    (tmp_path / "season2026.csv").write_bytes(OLD)
+    monkeypatch.delenv("SEASON_GRADES", raising=False)
+    assert sg.main([str(tmp_path)]) == 0
+    hand(monkeypatch, "")
+    assert sg.main([str(tmp_path)]) == 0
+    assert (tmp_path / "season2026.csv").read_bytes() == OLD
+
+
+def test_a_new_season_starts_its_own_file(tmp_path, monkeypatch):
+    (tmp_path / "season2026.csv").write_bytes(OLD)
+    ledger = OLD.split(b"\r\n")[0] + b"\r\n" + row(1, season="2027")
+    hand(monkeypatch, ledger)
+    assert sg.main([str(tmp_path)]) == 0
+    assert (tmp_path / "season2027.csv").read_bytes() == ledger
+    assert (tmp_path / "season2026.csv").read_bytes() == OLD
 
 
 def test_what_the_grader_writes_is_what_the_saver_accepts(tmp_path):
@@ -129,18 +148,21 @@ def test_the_job_may_write_but_only_on_main_and_away_from_the_build():
     assert "save_grades" not in DASH[:DASH.index("\n  save_grades:")], "nothing waits for it"
 
 
-def test_it_reads_exactly_the_store_the_build_saved():
-    assert '--carry-grades "$CARRY_DIR/grades"' in DASH and ".carry/grades " in JOB
-    before, save = DASH.split("actions/cache/save@")
-    assert before.rsplit("- name:", 1)[1].count("if: always()") == 1, "also after a failed render"
-    key = re.search(r"key: (.+)", save)[1]
-    assert re.search(r"CARRY_DIR: (.+)", DASH)[1] == re.search(r"path: (.+)", JOB)[1] == ".carry"
-    assert key == re.search(r"key: (.+)", JOB)[1] == "gridiron-decisions-${{ github.run_id }}"
-    assert "restore-keys" not in JOB, "an older run's store is not this run's"
+def test_its_one_input_is_the_ledger_as_text():
+    assert re.findall(r"uses: (\S+?)@", JOB) == ["actions/checkout"]
+    assert re.findall(r"\$\{\{ (.+?) \}\}", JOB) == ["needs.render.outputs.grades"]
+    assert "        env:\n          SEASON_GRADES: ${{ needs.render.outputs.grades }}\n" in JOB
+    for other_way in (".carry", "cache/", "artifact@", "gh ", "curl"):
+        assert other_way not in JOB, other_way
+    render = DASH[DASH.index("\n  render:"):DASH.index("\n  publish:")]
+    assert "      grades: ${{ steps.grades.outputs.ledger }}\n" in render
+    grade, step = render.split("- name: Hand the season's grades to the job that saves them\n")
+    assert '--carry-grades "$CARRY_DIR/grades"' in grade, "after the grading"
+    assert step.startswith("        id: grades\n        if: always()\n        continue-on-error: true\n")
 
 
 def _shell(step: str) -> str:
-    body = JOB[JOB.index(f"- name: {step}"):].split("run: ", 1)[1]
+    body = DASH[DASH.index(f"- name: {step}"):].split("run: ", 1)[1]
     if not body.startswith("|"):
         return body.split("\n", 1)[0]
     lines = body.split("\n")[1:]
@@ -171,18 +193,25 @@ def test_the_jobs_own_commands_commit_only_the_ledger_and_only_once(tmp_path):
     git("push", "-q", "origin", "main", cwd=seed)
 
     def build(name: str, between=None) -> int:
-        """One run of the job on a fresh checkout, with a store that also holds roster files."""
+        """The build's hand-over step in one place, the job on a fresh checkout in another."""
+        store, output = tmp_path / f"{name}-build", tmp_path / f"{name}-output"
+        (store / ".carry/grades").mkdir(parents=True)
+        (store / ".carry/grades/season2025.csv").write_bytes(b"an older season")
+        (store / ".carry/grades/season2026.csv").write_bytes(OLD + row(12) + row(13))
+        output.touch()
+        subprocess.run(["bash", "-e", "-c", _shell("Hand the season's grades to the job that saves them")], cwd=store,
+                       env={**env, "CARRY_DIR": ".carry", "GITHUB_OUTPUT": str(output)}, check=True)
+        key, text = output.read_text().removesuffix("\n").split("=", 1)
+        assert key == "ledger" and "\n" not in text
         work = tmp_path / name
         git("clone", "-q", str(origin), str(work), cwd=tmp_path)
-        (work / ".carry/grades").mkdir(parents=True)
-        (work / ".carry/grades/season2026.csv").write_bytes(OLD + row(12) + row(13))
-        (work / ".carry/roster.json").write_text("{}")
         (work / "data/ledger/decisions").mkdir()
         (work / "data/ledger/decisions/week12.json").write_text("{}")
         for step in ("Add the weeks the repository lacks", "Commit them, if there were any"):
             if between and step.startswith("Commit"):
                 between()
-            code = subprocess.run(["bash", "-e", "-c", _shell(step)], cwd=work, env=env, capture_output=True).returncode
+            code = subprocess.run(["bash", "-e", "-c", _shell(step)], cwd=work,
+                                  env={**env, "SEASON_GRADES": text}, capture_output=True).returncode
             if code:
                 return code
         return 0

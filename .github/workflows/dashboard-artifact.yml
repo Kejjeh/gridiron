@@ -141,6 +141,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
+      grades: ${{ steps.grades.outputs.ledger }}
       site: ${{ steps.site.outcome }}
     env:
       PYTHONPATH: src
@@ -253,6 +254,16 @@ jobs:
           --archives data/ledger/decisions
           --pins "$CARRY_DIR/pins"
           --carry-grades "$CARRY_DIR/grades"
+
+      # The newest season's ledger as one line of text, for the last job below.
+      # It holds no name and no id, and is in the public artifact anyway.
+      - name: Hand the season's grades to the job that saves them
+        id: grades
+        if: always()
+        continue-on-error: true
+        run: |
+          ledger=$(ls "$CARRY_DIR"/grades/season*.csv 2>/dev/null | tail -n 1)
+          if [ -n "$ledger" ]; then echo "ledger=$(base64 -w0 "$ledger")" >> "$GITHUB_OUTPUT"; fi
 
       - name: Render the dashboard
         id: render
@@ -534,9 +545,10 @@ jobs:
   # data/ledger/grades/ lacks, committed to main. Its own job so that
   # `contents: write` exists nowhere near the code that fetches and renders;
   # it installs nothing, runs only for main, and commits only that ledger.
-  # The rows come from this run's own cache entry, so they are saved also when
-  # the render failed or the season is over. Nothing waits for this job: a
-  # refused file or a push that lost a race is a warning, and the next build
+  # Its one input is the season ledger, as text from the job above, also when
+  # the render failed or the season is over; it opens no cache and no
+  # artifact, and the script checks every value. Nothing waits for this job: a
+  # refused ledger or a push that lost a race is a warning, and the next build
   # tries again. A push made with this token starts no workflow.
   save_grades:
     needs: render
@@ -555,14 +567,10 @@ jobs:
         with:
           ref: main
 
-      - name: Restore the store this run just saved
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: .carry
-          key: gridiron-decisions-${{ github.run_id }}
-
       - name: Add the weeks the repository lacks
-        run: python3 scripts/cloud/save_grades.py .carry/grades data/ledger/grades
+        env:
+          SEASON_GRADES: ${{ needs.render.outputs.grades }}
+        run: python3 scripts/cloud/save_grades.py data/ledger/grades
 
       - name: Commit them, if there were any
         run: |
