@@ -34,6 +34,11 @@ Ids (rule #3): each prop carries the player's FantasyPros id, joined to gsis
 through the crosswalk's `fantasypros_id` column; a name never joins. An
 unmatched id abstains and is counted.
 
+Week: a file's name is not evidence of its week. On 2026-12-29 the source's
+week-17 files held week 16's settled props, and the page blended them for 171
+players. `this_weeks_props` keeps a prop only when its game (the two teams of
+its event) is on the schedule for the week asked for.
+
 Fail-safe: any fetch or parse failure writes nothing, and a missing, stale
 (> MAX_AGE_HOURS) or other-week file means the page serves the stack alone
 and says so. Never a partial blend.
@@ -44,17 +49,19 @@ import csv
 import json
 import math
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from gridiron.ids import normalize_id
+from gridiron.ids import normalize_id, nflverse_team
 from gridiron.league_config import DEFAULT_SCORING, ScoringRules
 from gridiron.scoring import fantasy_points
 
 NAME = "props_blend_v1"
-SOURCE = "props_consensus"
+#: "/2" since 2026-12-30: the props were checked against the week's schedule. A
+#: feed file saved before that check has the old name and is not read.
+SOURCE = "props_consensus/2"
 FEED_FILE = "props_feed.json"
 BASE = "https://raw.githubusercontent.com/seoularpro/OddsVis/main/BettingProsFiles/"
 #: weight on the props number; the stack keeps 1 - WEIGHT. 0.5 was one of the
@@ -321,6 +328,44 @@ def project(first: Mapping | None, last: Mapping | None, carry: Mapping | None, 
     return out, why
 
 
+# ------------------------------------------------------- whose week is it?
+
+#: team codes the source writes differently from nflverse, beyond Sleeper's.
+_TEAMS = {"JAC": "JAX", "WSH": "WAS", "LVR": "LV", "ARZ": "ARI"}
+
+
+def _team(code: object) -> str:
+    t = nflverse_team(code)
+    return _TEAMS.get(t, t)
+
+
+def this_weeks_props(doc: Mapping | None, games: Iterable[Iterable[str]]) -> tuple[dict | None, int]:
+    """(the snapshot with only this week's props, how many were left out).
+
+    A prop names its event and its player's team; the event's two teams are the
+    two its props name most, and the pair must be a game in `games` (this
+    week's schedule). An event with one team, or none, is not proof and is left
+    out. The `offers` carry a name and no event, so once any event turns out to
+    be another week's they cannot be dated and all of them go."""
+    if not isinstance(doc, Mapping) or not isinstance(doc.get("props"), list):
+        return None, 0
+    week = {frozenset(_team(t) for t in g) for g in games}
+    props = [p for p in doc["props"] if isinstance(p, Mapping)]
+    teams: dict[str, Counter] = {}
+    for p in props:
+        event = normalize_id(p.get("event_id"))
+        team = _team(((p.get("participant") or {}).get("player") or {}).get("team"))
+        if event and team:
+            teams.setdefault(event, Counter())[team] += 1
+    pair = {e: frozenset(t for t, _ in c.most_common(2)) for e, c in teams.items()}
+    kept = [p for p in props if pair.get(normalize_id(p.get("event_id"))) in week]
+    other_week = any(len(g) == 2 and g not in week for g in pair.values())
+    out = {**doc, "props": kept}
+    if other_week or not kept:
+        out["offers"] = []
+    return out, len(props) - len(kept)
+
+
 # ------------------------------------------------------------ ids and fetch
 
 def fantasypros_to_gsis(crosswalk_csv: Path) -> dict[str, str]:
@@ -376,12 +421,25 @@ def fetch_week(season: int, week: int, *, fetch: Callable[[str], str | None] = _
     return first, last, carry, last_index
 
 
-def build_feed(season: int, week: int, crosswalk_csv: Path, *, now: datetime | None = None,
+def build_feed(season: int, week: int, crosswalk_csv: Path, games: Iterable[Iterable[str]], *,
+               now: datetime | None = None,
                fetch: Callable[[str], str | None] = _text_fetch,
                rules: ScoringRules = DEFAULT_SCORING) -> dict:
-    """One week's feed, keyed by gsis id. Raises when nothing could be projected."""
+    """One week's feed, keyed by gsis id. `games` is the (away, home) pairs the
+    schedule has for that week. Raises when nothing could be projected, which
+    includes files that hold only another week's games."""
+    games = [tuple(g) for g in games]
+    if not games:
+        raise RuntimeError(f"no schedule for {season} week {week}, so the props cannot be dated")
     first, last, carry, last_index = fetch_week(season, week, fetch=fetch)
+    checked = [this_weeks_props(doc, games) for doc in (first, last, carry)]
+    if not any(doc and doc["props"] for doc, _ in checked):
+        raise RuntimeError(f"the source's week-{week} files hold no week-{week} game "
+                           f"({checked[0][1]} props for other games)")
+    (first, _), (last, _), (carry, _) = checked
     by_fp, why = project(first, last, carry, rules=rules)
+    if any(n for _, n in checked):
+        why["props not for this week's games (all files)"] = sum(n for _, n in checked)
     fp2g = fantasypros_to_gsis(crosswalk_csv)
     players: dict[str, dict] = {}
     for fp, v in by_fp.items():
