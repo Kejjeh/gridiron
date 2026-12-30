@@ -47,7 +47,7 @@ def test_only_a_file_that_cleared_the_bar_is_used(tmp_path):
     assert good.label.startswith("CALIBRATED") and "1.20" in good.label and "150" in good.label
     assert good.short == "calibrated, SD x1.20"
     assert W.load_calibration(tmp_path / "absent.json") is W.RAW
-    assert "UNCALIBRATED" in W.RAW.label
+    assert "UNCALIBRATED" in W.RAW.label and "on independent projections; " in W.RAW.label
     not_cleared = W.load_calibration(_cal_file(tmp_path, bar_cleared=False))
     assert not not_cleared.validated and "did not beat" in not_cleared.label
     for bad in ({"k": 7.0}, {"k": "x"}, {"kind": "isotonic"}):
@@ -76,6 +76,7 @@ def test_a_test_that_found_no_factor_labels_the_raw_formula_tested(tmp_path):
     assert "157 real matchups" in c.label and "given 62%" in c.label and "won 66%" in c.label
     assert "sampling noise ±4 points" in c.label          # sqrt(.66 * .34 / 157)
     assert "0.6660 as is vs 0.6670 with the factor" in c.label
+    assert c.label.endswith(W.SPREAD_NOTE)                # those figures predate today's ±
     # the raw closed form, exactly
     assert c.win_prob(110, 20, 100, 21) == W.matchup_win_prob(110, 20, 100, 21)
     assert c.record()["badge"] == "TESTED" and c.record()["short"] == "tested, no correction"
