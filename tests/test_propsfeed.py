@@ -7,15 +7,19 @@ import json
 import math
 from datetime import datetime, timedelta, timezone
 
+import pandas as pd
 import pytest
 
 from gridiron import dashboard as D
 from gridiron import propsfeed as P
+from gridiron.ingest import Manifest
 from gridiron.league_config import DEFAULT_SCORING
 from gridiron.models import advanced as A
 from gridiron.models import validated_signals as V
 from gridiron.projection import Projection
 from gridiron.scoring import fantasy_points
+
+from test_shadow import _load
 
 UTC = timezone.utc
 NOW = datetime(2026, 12, 16, 15, 0, tzinfo=UTC)
@@ -90,17 +94,91 @@ def _xwalk(tmp_path):
     return path
 
 
-def test_build_feed_keys_by_gsis_and_refuses_an_empty_week(tmp_path):
-    docs = {"2026week150": {"props": rb() + rb("202", "Twin Id")}, "2026lastIndex15.txt": "0"}
+GAMES = [("LA", "JAX"), ("DET", "CHI")]                        # this week's schedule (nflverse codes)
 
+
+def in_game(props, event, *teams, scored=False):
+    """The same props, dated the way the source does: an event, and each player's team."""
+    out = []
+    for i, p in enumerate(props):
+        player = {**p["participant"]["player"], "team": teams[i % len(teams)]}
+        out.append({**p, "event_id": event, "participant": {**p["participant"], "player": player},
+                    "scoring": {"is_scored": scored, "actual": 0}})
+    return out
+
+
+def _fetch(docs):
     def fetch(url):
         v = docs.get(url.rsplit("/", 1)[-1])
         return v if isinstance(v, str) or v is None else json.dumps(v)
-    blob = P.build_feed(2026, 15, _xwalk(tmp_path), now=NOW, fetch=fetch)
+    return fetch
+
+
+def test_build_feed_keys_by_gsis_and_refuses_an_empty_week(tmp_path):
+    docs = {"2026week150": {"props": in_game(rb() + rb("202", "Twin Id"), 7, "DET", "CHI")},
+            "2026lastIndex15.txt": "0"}
+    fetch = _fetch(docs)
+    blob = P.build_feed(2026, 15, _xwalk(tmp_path), GAMES, now=NOW, fetch=fetch)
     assert set(blob["players"]) == {"00-0000101"}              # an fp id on two gsis ids is dropped
     assert blob["left_out"]["fantasypros id not in the crosswalk"] == 1
     with pytest.raises(RuntimeError):
-        P.build_feed(2026, 16, _xwalk(tmp_path), now=NOW, fetch=lambda url: None)
+        P.build_feed(2026, 16, _xwalk(tmp_path), GAMES, now=NOW, fetch=lambda url: None)
+
+
+@pytest.mark.parametrize("scored", [True, False])
+def test_last_weeks_props_in_this_weeks_files_are_refused(tmp_path, scored):
+    """2026-12-29: every week-17 file of the source held week 16's games, and the
+    page blended them for 171 players. A Monday game not yet settled carries no
+    "scored" flag, so the schedule decides, not the flag."""
+    stale = {"props": in_game(rb(), 7, "DET", "NYG", scored=scored),
+             "offers": [{"market_id": P.MARKETS["rushYds"], "name": "Avery Back",
+                         "position": "RB", "odds": -115, "line": 90.5}]}
+    docs = {"2026week170": stale, "2026week171": stale, "2026lastIndex17.txt": "1",
+            "2026carry17.json": stale}
+    with pytest.raises(RuntimeError, match="hold no week-17 game"):
+        P.build_feed(2026, 17, _xwalk(tmp_path), GAMES, now=NOW, fetch=_fetch(docs))
+    with pytest.raises(RuntimeError, match="cannot be dated"):
+        P.build_feed(2026, 17, _xwalk(tmp_path), [], now=NOW, fetch=_fetch(docs))
+
+
+def test_a_mixed_file_keeps_this_weeks_games_and_no_undated_offer():
+    offers = [{"market_id": P.MARKETS["rushYds"], "name": "Avery Back", "position": "RB",
+               "odds": -115, "line": 90.5}]
+    now, old = in_game(rb(), 8, "LAR", "JAC"), in_game(rb("202", "Old Game"), 7, "DET", "NYG")
+    doc, left = P.this_weeks_props({"props": now + old, "offers": offers}, GAMES)
+    assert doc["props"] == now and left == 4                   # LAR at JAC is the schedule's LA at JAX
+    assert doc["offers"] == []                                 # a name and a line, no event: undatable
+    doc, left = P.this_weeks_props({"props": now, "offers": offers}, GAMES)
+    assert doc["offers"] == offers and left == 0
+    one_team = in_game(rb("202", "Half Known"), 9, "DET")      # an event with one team proves nothing
+    doc, left = P.this_weeks_props({"props": now + one_team, "offers": offers}, GAMES)
+    assert doc["props"] == now and left == 4 and doc["offers"] == offers
+    assert P.this_weeks_props(None, GAMES) == (None, 0)
+
+
+def test_a_feed_saved_before_the_week_check_is_not_read(tmp_path):
+    """The bad week-17 feed was carried from build to build for up to 12 hours."""
+    P.write_feed(tmp_path, {"source": "props_consensus", "season": 2026, "week": 17,
+                            "fetched_at": NOW.isoformat(), "players": {"g1": {"points": 14.0}}})
+    assert P.read_feed(tmp_path, season=2026, week=17) is None
+
+
+def test_the_pull_step_dates_the_props_by_the_cached_schedule(tmp_path, capsys):
+    pw = _load("props_pull_week", "scripts/ingest/pull_week.py")
+    m = Manifest(tmp_path, {}, 2026)
+    (tmp_path / "league.json").write_text(json.dumps({"state": {"season": 2026, "week": 17}}))
+    m.record("sleeper_league", path=tmp_path / "league.json", rows=1, source="t", as_of=NOW)
+    m.record("crosswalk", path=_xwalk(tmp_path), rows=2, source="t", as_of=NOW)
+    pd.DataFrame({"week": [16, 17, 17], "game_type": ["REG"] * 3, "away_team": ["DET", "LA", "DET"],
+                  "home_team": ["NYG", "JAX", "CHI"]}).to_csv(tmp_path / "sched.csv", index=False)
+    m.record("schedules", path=tmp_path / "sched.csv", rows=3, source="t", as_of=NOW)
+    docs = {"2026week170": {"props": in_game(rb(), 7, "DET", "NYG", scored=True)}}
+    pw.pull_props_feed(m, NOW, False, fetch=_fetch(docs))
+    assert "hold no week-17 game" in capsys.readouterr().err
+    assert not (tmp_path / P.FEED_FILE).exists()               # the page serves the stack alone
+    docs["2026week170"] = {"props": in_game(rb(), 8, "DET", "CHI")}
+    pw.pull_props_feed(m, NOW, False, fetch=_fetch(docs))
+    assert set(P.read_feed(tmp_path, season=2026, week=17)["players"]) == {"00-0000101"}
 
 
 def test_the_page_blends_only_a_fresh_feed_for_this_week(tmp_path):
