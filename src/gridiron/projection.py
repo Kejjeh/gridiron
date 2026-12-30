@@ -32,10 +32,11 @@ through the evidence boundary), because QUANT_FOUNDATIONS carries no
 verified constant for them under this league's scoring; the numbers are
 stated in `inputs` so they are visible, not baked in.
 
-Weekly SD is mean × positional CV from QUANT_FOUNDATIONS §2.1. That CV is a
-literature recommendation, NOT a fit to this league's data, and the
-dashboard says so; `gridiron.evaluate` measures how often actuals land
-inside it.
+Weekly SD is a + b × mean by position (`SPREAD`), fitted on 2019-2025 for
+QB, RB, WR and TE (docs/research/SPREAD_BACKTEST.md); the kicker's is still
+the literature's ratio. It belongs to the mean that is SERVED: whoever
+replaces the mean replaces the SD with it (`Projection.with_mean`).
+`gridiron.evaluate` measures how often actuals land inside it.
 
 UNVALIDATED. `gridiron.models.validated_signals` lists zero validated
 features; this module imports it so the rule #5 assert runs at import time.
@@ -46,7 +47,7 @@ projection.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import pandas as pd
 
@@ -74,14 +75,25 @@ BASELINE_LABEL = f"BASELINE ({_gate.BASELINE}) — UNVALIDATED, rule #5"
 
 PROJECTABLE: tuple[str, ...] = ("QB", "RB", "WR", "TE", "K")
 
-#: Weekly CV by position, QUANT_FOUNDATIONS §2.1/§2.3 slot model. A
-#: recommendation from the literature, not a fit; see module docstring.
-WEEKLY_CV: dict[str, float] = {
-    "QB": 0.42, "RB": 0.55, "WR": 0.58, "TE": 0.65, "K": 0.55,
+#: Weekly SD = a + b × projected points. QB/RB/WR/TE: fitted on the served
+#: mean, 2019-2025, players projected 3 or more, by CRPS; 69% of held-out
+#: scores land inside one SD where the literature's ratios held 56%
+#: (docs/research/SPREAD_BACKTEST.md). K: QUANT_FOUNDATIONS §2.1's ratio, not
+#: a fit. A straight ratio is too narrow for a small projection: a 6-point
+#: receiver misses by far more than 3.5.
+SPREAD: dict[str, tuple[float, float]] = {
+    "QB": (5.90, 0.10), "RB": (2.34, 0.39), "WR": (2.25, 0.43),
+    "TE": (1.73, 0.46), "K": (0.0, 0.55),
 }
 #: A projection under this many points still gets this much SD: a 1-point
 #: projection with a 0.5-point SD would claim a precision nothing here has.
 SD_FLOOR = 1.5
+
+
+def weekly_sd(position: str, mean: float) -> float:
+    """One SD of the week's score around a projection of `mean` points."""
+    a, b = SPREAD[position]
+    return round(max(a + b * mean, SD_FLOOR), 3)
 
 #: Pseudo-sample size, in GAMES, for the per-game rates that have no share
 #: prior (QB passing points, QB carries, K points). Chosen by analogy with
@@ -307,6 +319,13 @@ class Projection:
         """What the model said before the withholding, if anything."""
         return self.inputs.get("model_mean")
 
+    def with_mean(self, position: str, mean: float, *, inputs: dict,
+                  label: str) -> "Projection":
+        """This projection with another model's mean, and the SD that goes
+        with THAT mean — never the replaced one's."""
+        return replace(self, mean=mean, sd=weekly_sd(position, mean),
+                       inputs=inputs, label=label)
+
     def withheld(self, reason: str) -> "Projection":
         """A zero-point projection for a player who will not play (bye, Out).
         The model mean survives in `inputs['model_mean']` so the page can
@@ -490,6 +509,4 @@ def project(ev: PlayerEvidence | None, *, position: str, week: int,
                        "rate_weight": round(w, 3)})
 
     mean = float(sum(c.points for c in comps))
-    sd = max(mean * WEEKLY_CV[pos], SD_FLOOR)
-    inputs["cv"] = WEEKLY_CV[pos]
-    return Projection(round(mean, 3), round(sd, 3), tuple(comps), tuple(reasons), inputs)
+    return Projection(round(mean, 3), weekly_sd(pos, mean), tuple(comps), tuple(reasons), inputs)
