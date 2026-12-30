@@ -322,6 +322,16 @@ def pull_shadow(manifest: ing.Manifest, now: datetime, force: bool, *,
           f"projected, {len(blob['tags'])} with an injury-tag field (Sleeper)")
 
 
+def week_games(schedule, week: int) -> list[tuple[str, str]]:
+    """The week's regular-season (away, home) pairs, or [] without a schedule."""
+    if schedule is None or not {"week", "away_team", "home_team"} <= set(schedule.columns):
+        return []
+    rows = schedule.loc[schedule["week"] == week]
+    if "game_type" in rows.columns:
+        rows = rows.loc[rows["game_type"] == "REG"]
+    return list(zip(rows["away_team"].astype(str), rows["home_team"].astype(str)))
+
+
 def pull_props_feed(manifest: ing.Manifest, now: datetime, force: bool, *,
                     fetch=None) -> None:
     """The consensus player-props feed beside the cache (gridiron.propsfeed),
@@ -344,7 +354,8 @@ def pull_props_feed(manifest: ing.Manifest, now: datetime, force: bool, *,
         print(f"  props_feed: week {week} fetched under {propsfeed.REFRESH_HOURS:g} h ago, reused")
         return
     try:
-        blob = propsfeed.build_feed(season, week, cross, now=now,
+        blob = propsfeed.build_feed(season, week, cross,
+                                    week_games(manifest.read_frame("schedules"), week), now=now,
                                     **({"fetch": fetch} if fetch else {}))
         propsfeed.write_feed(directory, blob)
     except Exception as exc:                                  # noqa: BLE001
