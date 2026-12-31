@@ -33,10 +33,24 @@ def crps(y, m, s):
     return s * (z * (2 * norm.cdf(z) - 1) + 2 * norm.pdf(z) - 1 / np.sqrt(np.pi))
 
 
-def fit(df: pd.DataFrame) -> np.ndarray:
-    y, m = df["actual"].to_numpy(), df["served"].to_numpy()
+def fit(df: pd.DataFrame, mean: str = "served") -> np.ndarray:
+    """(a, b) of one position's line, on rows projected MIN_SERVED or more."""
+    df = df[df[mean] >= MIN_SERVED]
+    y, m = df["actual"].to_numpy(), df[mean].to_numpy()
     return minimize(lambda t: crps(y, m, np.maximum(t[0] + t[1] * m, FLOOR)).mean(),
                     [3, .3], method="Nelder-Mead").x.round(2)
+
+
+def held_out_sd(rows: pd.DataFrame, mean: str, season: int) -> np.ndarray:
+    """The page's ± for `season`'s rows around `mean`, with each position's
+    line fitted on the other seasons in `rows`."""
+    out = pd.Series(np.nan, index=rows.index[rows["season"] == season])
+    for pos in OLD:
+        p = rows[rows["position"] == pos]
+        a, b = fit(p[p["season"] != season], mean)
+        at = p.index[p["season"] == season]
+        out[at] = np.maximum(a + b * rows.loc[at, mean], FLOOR)
+    return out.to_numpy()
 
 
 def lineups(df: pd.DataFrame, reps: int, rng) -> pd.DataFrame:

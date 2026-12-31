@@ -210,13 +210,6 @@ def _pct(x) -> str:
         return "?"
 
 
-#: The saved tests predate the fitted ± (docs/research/SPREAD_BACKTEST.md). Remove
-#: this once pwin_calibration.json is rebuilt with it.
-SPREAD_NOTE = ("these tests used the ± served until 2026-12-30; with today's ±, random lineups "
-               "missed their projected margin by 1.02 SDs on 2019-2025 and 0.97 on 2026 "
-               "(1.00 is right)")
-
-
 def _tested_label(syn: Mapping, lg: Mapping) -> str:
     parts = ["TESTED — Φ(margin/SD) as computed, no correction applied"]
     if syn:
@@ -234,8 +227,6 @@ def _tested_label(syn: Mapping, lg: Mapping) -> str:
         parts.append(f"on this league's {lg['n']} real matchups {_span(lg.get('seasons'))} "
                      f"the favourite was given {_pct(lg.get('fav_stated'))} on average and "
                      f"won {_pct(lg.get('fav_won'))}{noise}")
-    if len(parts) > 1:
-        parts.append(SPREAD_NOTE)
     return "; ".join(parts)
 
 

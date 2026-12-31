@@ -76,7 +76,6 @@ def test_a_test_that_found_no_factor_labels_the_raw_formula_tested(tmp_path):
     assert "157 real matchups" in c.label and "given 62%" in c.label and "won 66%" in c.label
     assert "sampling noise ±4 points" in c.label          # sqrt(.66 * .34 / 157)
     assert "0.6660 as is vs 0.6670 with the factor" in c.label
-    assert c.label.endswith(W.SPREAD_NOTE)                # those figures predate today's ±
     # the raw closed form, exactly
     assert c.win_prob(110, 20, 100, 21) == W.matchup_win_prob(110, 20, 100, 21)
     assert c.record()["badge"] == "TESTED" and c.record()["short"] == "tested, no correction"

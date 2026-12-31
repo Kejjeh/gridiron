@@ -1,4 +1,25 @@
-# P(win) calibration (2026-10-15)
+# P(win) calibration (2026-10-15, rerun 2026-12-30)
+
+**Rerun, 2026-12-30.** The page's ± changed (`SPREAD_BACKTEST.md`), so both
+studies ran again with it: for each season, the ± line is fitted on the other
+seasons. The same rule gives the same answer, k = 1 and TESTED, and the file
+the page reads holds these numbers. The rest of this page is the October run.
+
+| | ± used | k (fit 2019-22) | test log loss raw / with k | margin z-SD |
+|---|---|---|---|---|
+| synthetic, 8,062 test matchups | October's | 1.07 | 0.66580 / 0.66588 | 1.076 |
+| synthetic, 8,062 test matchups | today's | 1.05 [0.94, 1.18] | **0.66586** / 0.66605 | 1.009 |
+| this league, 157 matchups | October's (its run) | - | 0.64556 | 1.036 |
+| this league, 157 matchups | today's | - | **0.64051** (0.64561 with a k from the other seasons) | 0.968 |
+
+The spread fits better (a z-SD of 1 is right) and the log loss is unchanged on
+the synthetic leagues. The favourite was given 61.9% and won 65.0% in this
+league. The input tables were rebuilt on 2026-12-30 without the routes data,
+which could not be fetched. With October's ± they give 0.66580 and 1.076 where
+October's run gave 0.66601 and 1.075, so the rebuild is close. The served
+mean's league figures use that rebuild too, so part of the change from 0.64556
+may come from the tables; with the baseline mean, which needs no routes, the
+league log loss went from 0.64311 to 0.64299.
 
 **Decision.** The page's win probability stays the closed form
 Φ((μa − μb) / √(σa² + σb²)) with no correction, and is now labelled

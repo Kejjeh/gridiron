@@ -38,9 +38,9 @@ players, log loss of the closed-form win chance goes from .6644 to .6641
 (95% interval of the change -.0007 to -.0001) on 2019-2025, and from .6505 to
 .6502 on 2026, which is noise. The error of the margin in SDs stays near 1
 (1.02 and 0.97), inside the 0.9-1.1 that `docs/research/PWIN_CALIBRATION.md`
-asks of the raw formula, so the win formula is not changed. That study's own
-figures (log loss .6660, this league's 157 games) were measured with the old ±,
-and the page says so. Fewer swaps clear
+asks of the raw formula. That study was rerun whole with the new ± (full
+lineups with kickers and defenses, and this league's 157 real matchups): the raw
+formula still passes its rule, so the win formula is not changed. Fewer swaps clear
 the "within noise" line, and those that do are right slightly more often: 73.5%
 to 75.1% on 2019-2025, 73.9% to 76.3% on 2026.
 
