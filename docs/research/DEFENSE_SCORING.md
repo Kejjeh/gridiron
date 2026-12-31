@@ -37,8 +37,8 @@ recovered another, and the team line cannot tell them apart. 2019 improves less
 (points allowed equal on 88% before, 94% after).
 
 **The defense projection.** Its inputs include past points and points allowed, so
-it moves a little: 0.11 points at most over 2026, and 0.06 for week 17, where the
-order of the 32 defenses does not change. The shipped weights are kept. Graded on
+it moves a little: 0.11 points at most over 2026, and 0.06 for week 17. No defense
+moved more than one place in week 17's order. The shipped weights are kept. Graded on
 Sleeper's points, weeks 4 on, with the scored season left out of the fit:
 
 | | start/sit, 2019-2025 | average miss | start/sit, 2026 | average miss |
@@ -51,5 +51,8 @@ Sleeper's points, weeks 4 on, with the scored season left out of the fit:
 `tests/fixtures/defense_2026_weeks_1_16.csv` (public team stats, no league data)
 and compares them with Sleeper's. `scripts/research/defense_scoring_reconcile.py`
 does the same for any season from the live sources.
+
+**Missing data.** With a final score but no stat line for the opponent, points
+allowed and the defense's points are both unknown. No game of 2019-2026 has that gap.
 
 **Not changed.** Weeks already graded keep the grades they were given.

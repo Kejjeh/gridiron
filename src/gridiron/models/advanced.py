@@ -1039,10 +1039,14 @@ def defense_history(team_stats: pd.DataFrame | None,
         "sacks_suffered": num("sacks_suffered"), "fga": num("fg_att"), "xpa": num("pat_att")})
     # The defense's points are scored only when every column the scoring
     # rules read is present; a frame missing one gets NaN, never a number
-    # computed from zero sacks and takeaways.
+    # computed from zero sacks and takeaways. A game with a final score but no
+    # opponent row is NaN too: its points-allowed tier is unknown.
+    scores = pd.Series([allowed.get((int(w), str(tm)), np.nan)
+                        for w, tm in zip(t["week"], t["team"])], index=t.index, dtype=float)
     out["dst_points"] = ([defense_points(r, pa) for r, pa in
                           zip(t.to_dict("records"), out["points_allowed"])]
                          if scorable else np.nan)
+    out.loc[scores.notna() & out["points_allowed"].isna(), "dst_points"] = np.nan
     return out[cols]
 
 

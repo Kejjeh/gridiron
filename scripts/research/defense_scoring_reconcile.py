@@ -5,12 +5,12 @@
 Rule #1: scoring constants are verified against the platform. The DEF
 weights were verified with the league settings; this checks the COLUMN
 MAPPING (nflverse team-weekly stats and points allowed, as `defense_history`
-builds them) by scoring
-every team-week of a finished season and comparing with Sleeper's weekly stat
-line at this league's weights, which is what the league awards. (Its ready-made
-`pts_half_ppr` leaves out the special-teams fumbles this league scores.) (Public stats endpoint, one request per week, cached under
-data/research/cache/sleeper_stats_<season>/, gitignored). Prints the share
-of exact matches, the MAE and the largest mismatches with their stat lines.
+builds them) by scoring every team-week of a finished season and comparing with
+Sleeper's weekly stat line at this league's weights, which is what the league
+awards. (Its ready-made `pts_half_ppr` leaves out the special-teams fumbles this
+league scores.) Sleeper's stats come from its public endpoint, one request per
+week, cached under data/research/cache/sleeper_stats_<season>/ (gitignored).
+Prints the share of exact matches, the MAE and the largest mismatches with their stat lines.
 """
 from __future__ import annotations
 

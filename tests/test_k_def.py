@@ -191,6 +191,18 @@ def test_defense_history_scores_every_team_week():
     assert A.defense_history(None, sched).empty
 
 
+def test_a_missing_opponent_row_leaves_the_defenses_points_unknown():
+    sched = _schedule()
+    stats = _team_stats(sched)
+    full = A.defense_history(stats, sched).set_index(["team", "week"])
+    gap = stats.loc[~((stats["team"] == "BBB") & (stats["week"] == 1))]
+    dh = A.defense_history(gap, sched).set_index(["team", "week"])
+    assert dh.loc[("AAA", 1), ["points_allowed", "dst_points"]].isna().all()
+    others = dh.drop(index=("AAA", 1))                          # every other game is untouched
+    assert others["dst_points"].notna().all()
+    assert others["dst_points"].equals(full.loc[others.index, "dst_points"])
+
+
 def test_defense_and_kicker_features_use_only_earlier_weeks():
     sched = _schedule()
     dh = A.defense_history(_team_stats(sched), sched)
