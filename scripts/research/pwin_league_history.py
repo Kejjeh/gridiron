@@ -313,7 +313,7 @@ def starter_values(S: pd.DataFrame, *, res: bool = False, rescue: bool = False,
     abst = S["abstain"].to_numpy()
     dm = (S["def_mean_oos"] if def_oos else S["def_mean"]).to_numpy(dtype=float)
     m = (S["mean_served"] if served else S["mean"]).to_numpy(dtype=float)
-    sd = S["sd"].to_numpy(dtype=float)
+    sd = (S["sd_served"] if served else S["sd"]).to_numpy(dtype=float)
     for i in range(len(S)):
         if k[i] == "empty":
             continue
@@ -380,6 +380,9 @@ def served_means(S: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     joined rows to prove the join (same projection, same id, same week)."""
     cal = load_script("pwin_calibration", "scripts/research/pwin_calibration.py")
     loso = cal.loso_advanced(range(2019, 2026))
+    k = cal.skill_rows(loso)
+    spread = {(int(r.season), int(r.week), str(r.gsis_id)): float(r.sd_adv_loso)
+              for r in k.dropna(subset=["sd_adv_loso"]).itertuples()}
     adv, base = {}, {}
     for season in sorted(S["season"].unique()):
         t = pd.read_parquet(cal.TABLES / f"season{int(season)}_shipped.parquet",
@@ -396,6 +399,10 @@ def served_means(S: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
             & S["mean"].notna()).to_numpy()
     use = elig & np.isfinite(a)
     S["mean_served"] = np.where(use, a, S["mean"].to_numpy(dtype=float))
+    # the ± belongs to the mean in use, as on the page
+    S["sd_served"] = np.where(use, [spread.get(k, np.nan) for k in keys], S["sd"])
+    if np.isnan(S["sd_served"].to_numpy(dtype=float)[use]).any():
+        raise SystemExit("a served mean has no spread: the season tables disagree")
     gap = np.abs(b[use] - S["mean"].to_numpy(dtype=float)[use])
     info = {"skill_starter_slots_projected": int(elig.sum()), "with_advanced_mean": int(use.sum()),
             "baseline_join_check_max_abs_diff": round(float(gap.max()), 4) if use.any() else None,

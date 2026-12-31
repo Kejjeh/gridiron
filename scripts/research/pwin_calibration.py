@@ -20,9 +20,10 @@ projected mean (QB 14, RB 30, WR 34, TE 14, K 14, DEF 14; FLEX from the best
 then the 12 teams are paired at random. A matchup whose actual margin is
 exactly 0 is skipped.
 
-  skill  data/research/cache/tables/season{S}_shipped.parquet: sd (the
-         page's sd, gridiron.projection via gridiron.evaluate) and actual
-         points. PRIMARY mean = advanced_v1 refit leave-one-season-out on the
+  skill  data/research/cache/tables/season{S}_shipped.parquet: actual points.
+         sd = the page's line of the mean in use (gridiron.projection.SPREAD),
+         refitted without the season it is used on
+         (`spread_backtest.held_out_sd`). PRIMARY mean = advanced_v1 refit leave-one-season-out on the
          shipped columns (`loso_advanced`): the number the page sums when
          Sleeper's projection is absent and the stack's input, out of sample
          for every row. The baseline mean is a sensitivity (the first run
@@ -140,16 +141,28 @@ def loso_advanced(seasons=range(2019, 2026)) -> dict[int, np.ndarray]:
     return out
 
 
+def skill_rows(loso: dict[int, np.ndarray]) -> pd.DataFrame:
+    """Every season's skill rows, with `adv_loso` (`loso_advanced`) and, for each
+    mean, the page's sd around it from a fit without the row's season
+    (`sd_<mean>`; weeks >= 4 only, as shipped)."""
+    sb = load_script("spread_backtest", "scripts/research/spread_backtest.py")
+    df = pd.concat([pd.read_parquet(TABLES / f"season{s}_shipped.parquet",
+                                    columns=["week", "gsis_id", "position", "baseline",
+                                             "sleeper", "actual"]).assign(season=s, adv_loso=v)
+                    for s, v in loso.items()], ignore_index=True)
+    df = df.loc[(df["week"] >= 4) & df["position"].isin(SKILL)].reset_index(drop=True)
+    for mean in ("adv_loso", "baseline", "sleeper"):
+        rows = df.dropna(subset=[mean, "actual"])
+        for s in loso:
+            df.loc[rows.index[rows["season"] == s], f"sd_{mean}"] = sb.held_out_sd(rows, mean, s)
+    return df
+
+
 def universe(season: int, kdef: pd.DataFrame, skill_mean: str, def_ridge,
-             def_sd: float, weeks: range,
-             extra: dict[int, np.ndarray] | None = None) -> dict[int, dict[str, pd.DataFrame]]:
+             def_sd: float, weeks: range, skill: pd.DataFrame) -> dict[int, dict[str, pd.DataFrame]]:
     """week -> position -> rows (key, mean, sd, actual) sorted best-first.
-    `skill_mean` is a table column, or "adv_loso" for `loso_advanced`."""
-    sk = pd.read_parquet(TABLES / f"season{season}_shipped.parquet",
-                         columns=["week", "gsis_id", "position", "baseline", "sd",
-                                  "sleeper", "actual"])
-    if skill_mean == "adv_loso":
-        sk["adv_loso"] = (extra or {})[season]
+    `skill` is `skill_rows`; `skill_mean` is one of its mean columns."""
+    sk = skill.loc[skill["season"] == season].assign(sd=skill[f"sd_{skill_mean}"])
     sk = sk.loc[sk["week"].isin(list(weeks)) & sk["position"].isin(SKILL)].copy()
     sk["mean"] = sk[skill_mean]
     sk = sk.dropna(subset=["mean", "sd", "actual"]).rename(columns={"gsis_id": "key"})
@@ -430,12 +443,12 @@ def main(argv=None) -> int:
                   if def_ridge is not None else "dst_ppg_season (naive)")
     print(f"DEF mean: {def_source}; DEF sd {def_sd}")
 
-    loso = loso_advanced(range(2019, 2026))
+    skill = skill_rows(loso_advanced(range(2019, 2026)))
     frames = {"adv_loso": [], "baseline": [], "sleeper": []}
     for s in seasons:
         kdef = kdef_table(s, cw, bt)
         for mean_col in ("adv_loso", "baseline", "sleeper"):
-            uni = universe(s, kdef, mean_col, def_ridge, def_sd, weeks, extra=loso)
+            uni = universe(s, kdef, mean_col, def_ridge, def_sd, weeks, skill)
             for w in sorted(uni):
                 frames[mean_col].extend(week_matchups(s, w, uni[w], args.reps))
         print(f"  {s}: {sum(1 for r in frames['adv_loso'] if r['season'] == s)} matchups")
@@ -504,8 +517,7 @@ def main(argv=None) -> int:
                            "test": res["sleeper"]["test"],
                            "improvement_ci": res["sleeper"]["improvement_ci"],
                            "bar_cleared": res["sleeper"]["bar_cleared"],
-                           "note": "Sleeper projections pulled after the fact (hindsight caveat); "
-                                   "skill sd stays the baseline sd"},
+                           "note": "Sleeper projections pulled after the fact (hindsight caveat)"},
         "def_mean_source": def_source, "def_sd": def_sd,
         "league": {"teams": TEAMS, "slots": "QB RB RB WR WR TE FLEX FLEX K DEF",
                    "top_n": TOP_N, "flex_pool": FLEX_POOL, "reps_per_week": args.reps,

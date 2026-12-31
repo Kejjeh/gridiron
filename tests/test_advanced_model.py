@@ -420,6 +420,12 @@ def test_the_board_refines_before_withholding(tmp_path, monkeypatch):
     base = rec["contenders"]["baseline_v1"]
     refined = [p for p in rec["roster"] if "baseline ->" in (p["explain"] or "")]
     assert refined, "no roster projection was refined"
+    # the ± belongs to the served number, not to the baseline it replaced
+    from gridiron.projection import weekly_sd
+    served = [p for p in refined if not p["withheld"]]
+    assert served
+    for p in served:
+        assert p["sd"] == pytest.approx(weekly_sd(p["position"], p["projected"]), abs=2e-3)
     assert any(abs(p["projected"] - base[p["sleeper_id"]]) > 1e-6 for p in refined
                if not p["withheld"])
     for p in rec["roster"]:

@@ -51,7 +51,6 @@ from math import sqrt
 from pathlib import Path
 
 import pandas as pd
-from dataclasses import replace as dataclass_replace
 
 from gridiron.decisions import (
     MOVE_POINTS, Changes, archive_path, diff_archives, previous_archive,
@@ -623,16 +622,16 @@ def build_dashboard(*, context: WeekContext, sources: Sequence[SourceFreshness],
             st = advanced.stacked_mean(gid, pos, baseline, ppg, outside)
             pn = propsfeed.props_number(props_feed, gid, now) if st is not None else None
             if st is not None and pn is not None:
-                return dataclass_replace(
-                    proj, mean=round(propsfeed.blend(st, pn), 3), label=PROPS_LABEL,
+                return proj.with_mean(
+                    pos, round(propsfeed.blend(st, pn), 3), label=PROPS_LABEL,
                     inputs={**inputs, "sleeper_mean": outside, "system": STACK_NAME,
                             "stack_mean": st, "props_mean": pn,
                             "props_blend": propsfeed.NAME})
             if st is not None:
-                return dataclass_replace(
-                    proj, mean=st, label=STACK_LABEL,
+                return proj.with_mean(
+                    pos, st, label=STACK_LABEL,
                     inputs={**inputs, "sleeper_mean": outside, "system": STACK_NAME})
-        return dataclass_replace(proj, mean=hit[0], inputs=inputs, label=ADVANCED_LABEL)
+        return proj.with_mean(pos, hit[0], inputs=inputs, label=ADVANCED_LABEL)
 
     def defense(team: str) -> Projection | None:
         """A team defense's projection from the advanced model, or None
@@ -3691,8 +3690,9 @@ def render_html(d: Dashboard, *, include_names: bool = True) -> str:
     if d.unresolved_ids:
         out.append("<p class=\"small warn\">Unresolved sleeper ids (no projection, never name-matched): "
                    + ", ".join(f"<code>{_e(i)}</code>" for i in d.unresolved_ids) + "</p>")
-    out.append("<p class=\"small sub\">SD = mean × positional CV from QUANT_FOUNDATIONS §2.1 "
-               "(a literature recommendation, not a fit). Questionable/Doubtful are flagged, "
+    out.append("<p class=\"small sub\">± is one SD, fitted by position on 2019-2025: about two "
+               "scores in three land inside it (a kicker's is a ratio from the literature, "
+               "a defense's its own model error). Questionable/Doubtful are flagged, "
                "never zeroed (rule #11). Withheld = will not play (a bye the schedule "
                "declares or proves / Out / IR), and the model's own number is kept next to "
                "it. A team with no game row and no declared or proven bye is not a bye: its "
