@@ -6,8 +6,9 @@ Rule #1: scoring constants are verified against the platform. The DEF
 weights were verified with the league settings; this checks the COLUMN
 MAPPING (nflverse team-weekly stats and points allowed, as `defense_history`
 builds them) by scoring
-every team-week of a finished season and comparing with Sleeper's weekly
-actual DEF points (public stats endpoint, one request per week, cached under
+every team-week of a finished season and comparing with Sleeper's weekly stat
+line at this league's weights, which is what the league awards. (Its ready-made
+`pts_half_ppr` leaves out the special-teams fumbles this league scores.) (Public stats endpoint, one request per week, cached under
 data/research/cache/sleeper_stats_<season>/, gitignored). Prints the share
 of exact matches, the MAE and the largest mismatches with their stat lines.
 """
@@ -23,6 +24,7 @@ import pandas as pd
 
 from gridiron.ids import nflverse_team
 from gridiron.paths import RESEARCH_CACHE
+from gridiron.league_config import DEFENSE_SCORING
 from gridiron.models.advanced import defense_history
 
 URL = ("https://api.sleeper.app/stats/nfl/{season}/{week}"
@@ -62,10 +64,11 @@ def main(argv=None) -> int:
     for week in sorted(ours["week"].unique()):
         for p in sleeper_def(args.season, int(week)):
             st = p.get("stats") or {}
-            if "pts_half_ppr" not in st:
+            if not st.get("gp"):
                 continue
             rows.append({"week": int(week), "team": nflverse_team(p.get("player_id")),
-                         "sleeper": float(st["pts_half_ppr"]), "sl": st})
+                         "sleeper": sum(w * float(st.get(k) or 0.0) for k, w in DEFENSE_SCORING.items()),
+                         "sl": st})
     theirs = pd.DataFrame(rows)
     m = ours.merge(theirs, on=["week", "team"], how="inner")
     m = m.loc[m["points_allowed"].notna()].copy()
