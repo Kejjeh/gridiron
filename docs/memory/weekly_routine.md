@@ -35,8 +35,8 @@ Sleeper's player map, or submits anything to the league.
   (`rank,name,position,team,value`). The one place names become ids:
   exact normalised name + position against the roster and available pool
   only; AMBIGUOUS resolves to nobody; TEAM DIFFERS is shown for a person.
-- **Fetch** (`scripts/weekly/fetch_record.py`): the newest successful cloud
-  build's `dashboard` artifact, unpacked under `data/outputs/cloud/`
+- **Fetch** (`scripts/weekly/fetch_record.py`): the `dashboard` artifact of the
+  newest successful cloud build that kept one (none do outside the season), unpacked under `data/outputs/cloud/`
   (gitignored). Uses the owner's `gh` login when present.
 - **Grading** (`scripts/weekly/grade_week.py`): `grade_archive` on one
   archive per week, actuals by gsis id, and one aggregate row per week in

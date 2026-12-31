@@ -7,7 +7,7 @@ The public page shows the board; the `dashboard` run artifact of the
 "Weekly dashboard artifact" workflow holds the RECORD behind it
 (`outputs/dashboard/dashboard_latest.json`, with the usage block) and the
 decision-time archives (`ledger/decisions/`). This finds the newest
-successful run on main (or `--run`), downloads that artifact and unpacks it
+successful run on main that kept one (or `--run`), downloads it and unpacks it
 under data/outputs/cloud/<run number>_<run id>/, which is gitignored: the
 record names the owner's players.
 
@@ -48,24 +48,48 @@ def _get(url: str, *, accept: str = "application/vnd.github+json") -> bytes:
 
 
 def latest_run(repo: str) -> dict:
-    """The newest completed, successful run of the dashboard workflow on main."""
+    """The newest successful run of the dashboard workflow on main with a record.
+
+    Outside the regular season a build succeeds and uploads none
+    (gridiron.render_week), so the last board's run is found by its artifact.
+    """
     url = (f"{API}/repos/{repo}/actions/workflows/{WORKFLOW}/runs"
            f"?branch=main&status=success&per_page=5")
     runs = json.loads(_get(url)).get("workflow_runs") or []
     if not runs:
         raise SystemExit(f"[fetch] no successful {WORKFLOW} run on main in {repo}")
-    return runs[0]
+    if has_record(repo, int(runs[0]["id"])):
+        return runs[0]
+    arts = json.loads(_get(f"{API}/repos/{repo}/actions/artifacts?name={ARTIFACT}&per_page=20"))
+    for a in sorted((a for a in arts.get("artifacts") or [] if not a.get("expired")),
+                    key=lambda a: str(a.get("created_at")), reverse=True):
+        run = run_info(repo, int(a["workflow_run"]["id"]))
+        if (run.get("conclusion") == "success" and run.get("head_branch") == "main"
+                and str(run.get("path", "")).split("@")[0].endswith(f"/{WORKFLOW}")):
+            print(f"[fetch] the newest build, run {runs[0]['id']}, kept no record (season over?); "
+                  f"using the last one that did, from {run.get('created_at')}", file=sys.stderr)
+            return run
+    raise SystemExit(f"[fetch] no successful {WORKFLOW} run on main in {repo} has an "
+                     f"unexpired '{ARTIFACT}' artifact (kept 14 days)")
 
 
 def run_info(repo: str, run_id: int) -> dict:
     return json.loads(_get(f"{API}/repos/{repo}/actions/runs/{run_id}"))
 
 
-def artifact_id(repo: str, run_id: int) -> int:
+def _record_ids(repo: str, run_id: int) -> list[int]:
     arts = json.loads(_get(f"{API}/repos/{repo}/actions/runs/{run_id}/artifacts"))
-    for a in arts.get("artifacts") or []:
-        if a.get("name") == ARTIFACT and not a.get("expired"):
-            return int(a["id"])
+    return [int(a["id"]) for a in arts.get("artifacts") or []
+            if a.get("name") == ARTIFACT and not a.get("expired")]
+
+
+def has_record(repo: str, run_id: int) -> bool:
+    return bool(_record_ids(repo, run_id))
+
+
+def artifact_id(repo: str, run_id: int) -> int:
+    for found in _record_ids(repo, run_id):
+        return found
     raise SystemExit(f"[fetch] run {run_id} has no unexpired '{ARTIFACT}' artifact")
 
 

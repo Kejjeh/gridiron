@@ -484,7 +484,8 @@ jobs:
   notify:
     needs: render
     # A dispatch that re-renders a past week (the `week` input) posts nothing:
-    # its keys would carry that week and read as new. The test route still runs.
+    # its keys would carry that week and read as new. The test route still runs,
+    # except once the season is over: that build has no alerts file to read.
     if: >-
       needs.render.result == 'success' &&
       needs.render.outputs.season_over != 'true' &&
