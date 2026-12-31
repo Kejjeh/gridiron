@@ -4,7 +4,8 @@
 
 Rule #1: scoring constants are verified against the platform. The DEF
 weights were verified with the league settings; this checks the COLUMN
-MAPPING — nflverse team-weekly stats + the opponent's score — by scoring
+MAPPING (nflverse team-weekly stats and points allowed, as `defense_history`
+builds them) by scoring
 every team-week of a finished season and comparing with Sleeper's weekly
 actual DEF points (public stats endpoint, one request per week, cached under
 data/research/cache/sleeper_stats_<season>/, gitignored). Prints the share
@@ -22,7 +23,7 @@ import pandas as pd
 
 from gridiron.ids import nflverse_team
 from gridiron.paths import RESEARCH_CACHE
-from gridiron.scoring import defense_points
+from gridiron.models.advanced import defense_history
 
 URL = ("https://api.sleeper.app/stats/nfl/{season}/{week}"
        "?season_type=regular&position%5B%5D=DEF")
@@ -48,17 +49,8 @@ def team_weeks(season: int) -> pd.DataFrame:
     import nflreadpy as nfl
     t = nfl.load_team_stats([season], summary_level="week").to_pandas()
     t = t.loc[t["season_type"] == "REG"]
-    s = nfl.load_schedules([season]).to_pandas()
-    s = s.loc[s["game_type"] == "REG"]
-    allowed = {}
-    for r in s.itertuples():
-        if r.home_score == r.home_score:
-            allowed[(int(r.week), str(r.home_team))] = float(r.away_score)
-            allowed[(int(r.week), str(r.away_team))] = float(r.home_score)
-    t = t.assign(points_allowed=[allowed.get((int(w), str(tm))) for w, tm in
-                                 zip(t["week"], t["team"])])
-    t["dst_points"] = [defense_points(r, r["points_allowed"]) for r in t.to_dict("records")]
-    return t
+    dh = defense_history(t, nfl.load_schedules([season]).to_pandas())
+    return t.merge(dh[["team", "week", "points_allowed", "dst_points"]], on=["team", "week"])
 
 
 def main(argv=None) -> int:
@@ -76,7 +68,9 @@ def main(argv=None) -> int:
                          "sleeper": float(st["pts_half_ppr"]), "sl": st})
     theirs = pd.DataFrame(rows)
     m = ours.merge(theirs, on=["week", "team"], how="inner")
+    m = m.loc[m["points_allowed"].notna()].copy()
     m["diff"] = m["dst_points"] - m["sleeper"]
+    print(f"points allowed: exact {(m['points_allowed'] == [s.get('pts_allow', 0) for s in m['sl']]).mean():.1%}")
     exact = (m["diff"].abs() < 1e-6).mean()
     print(f"{args.season}: {len(m)} team-weeks; exact {exact:.1%}; within 1 pt "
           f"{(m['diff'].abs() <= 1).mean():.1%}; MAE {m['diff'].abs().mean():.3f}; "

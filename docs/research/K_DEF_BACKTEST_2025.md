@@ -61,7 +61,8 @@ own 2025 DEF points:
 Two mapping fixes were needed. Fumble-return touchdowns count as defensive
 TDs, and blocked PATs count as blocked kicks. The remaining gaps are
 special-teams fumble plays that nflverse's team table does not separate out
-(`scoring.DEFENSE_UNSCORED`).
+(`scoring.DEFENSE_UNSCORED`). Since 2026-12-30 points allowed is no longer the
+plain final score: see `DEFENSE_SCORING.md`.
 
 ## Results (2025, out of sample)
 
