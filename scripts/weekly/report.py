@@ -28,7 +28,7 @@ from gridiron.ids import Crosswalk, sleeper_gsis_overlay
 from gridiron.league_config import (MY_SLEEPER_USERNAME, SEASON_YEAR,
                                     SETTINGS_VERIFIED)
 from gridiron.paths import OUTPUTS, ensure_dirs
-from gridiron.render_week import EXIT_SEASON_OVER, resolve_render_week
+from gridiron.render_week import EXIT_SEASON_OVER, requested_week, resolve_render_week
 from gridiron.scoring import ScoringCoverage, scoring_coverage
 from gridiron.sleeper import find_owner_id, owner_roster
 from gridiron.usage import player_weeks, season_to_date, weeks_present
@@ -69,7 +69,7 @@ def kickoffs_for(schedule: pd.DataFrame | None, week: int) -> list[datetime]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--season", type=int, default=SEASON_YEAR)
-    ap.add_argument("--week", type=int, default=None,
+    ap.add_argument("--week", type=requested_week, default=None,
                     help="report week; defaults to Sleeper's current week")
     ap.add_argument("--owner", default=MY_SLEEPER_USERNAME)
     ap.add_argument("--cache-root", type=Path, default=None)

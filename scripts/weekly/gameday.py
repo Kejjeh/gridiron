@@ -32,7 +32,7 @@ from gridiron.league_config import (MY_SLEEPER_USERNAME, SEASON_YEAR,
                                     SETTINGS_VERIFIED)
 from gridiron.livesync import GAME_STATUS_NAME, current_snapshot
 from gridiron.paths import OUTPUTS, ensure_dirs
-from gridiron.render_week import EXIT_SEASON_OVER, resolve_render_week
+from gridiron.render_week import EXIT_SEASON_OVER, requested_week, resolve_render_week
 from gridiron.shadow import read_shadow
 from gridiron.sleeper import find_owner_id, resolve_league_id
 
@@ -62,7 +62,7 @@ def _read_previous(out_dir: Path, week: int) -> dict | None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--season", type=int, default=SEASON_YEAR)
-    ap.add_argument("--week", type=int, default=None,
+    ap.add_argument("--week", type=requested_week, default=None,
                     help="week to render; defaults to the week the snapshot says")
     ap.add_argument("--owner", default=MY_SLEEPER_USERNAME)
     ap.add_argument("--cache-root", type=Path, default=None)

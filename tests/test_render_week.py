@@ -83,10 +83,25 @@ def test_postseason_dispatch_is_explicit_and_still_validated(render, tmp_path, m
         render(dashboard)
 
 
-def test_explicit_zero_keeps_the_existing_week_fallback(cli, render, tmp_path):
-    # All three CLIs historically fall back to the cached week for --week 0.
-    snapshot(tmp_path, "post", 3)
-    assert render(cli, "--week", "0") == 0
+@pytest.mark.parametrize("kind,cached", [("post", 1), ("post", 3), ("regular", 3), ("off", 0)])
+@pytest.mark.parametrize("bad", ["0", "-1", "23"])
+def test_a_week_that_is_not_one_is_refused_and_writes_nothing(
+        cli, render, tmp_path, capsys, kind, cached, bad):
+    """0 used to mean "no week given", which in the playoffs was week 1 again."""
+    snapshot(tmp_path, kind, cached)
+    with pytest.raises(SystemExit) as stop:
+        render(cli, f"--week={bad}")
+    assert stop.value.code == 2
+    assert f"--week: '{bad}' is outside weeks 1-22" in capsys.readouterr().err
+    assert not list((tmp_path / "out").iterdir())
+
+
+@pytest.mark.parametrize("asked", [{"explicit_week": 0}, {"explicit_week": None, "dispatched_week": 0}])
+@pytest.mark.parametrize("kind", ["regular", "post", None])
+def test_a_requested_zero_never_becomes_the_cached_week(asked, kind):
+    from gridiron.render_week import resolve_render_week
+
+    assert resolve_render_week({"week": 1, "season_type": kind}, matchup_week=3, **asked) == 0
 
 
 def test_gameday_matchup_week_is_a_default_not_an_override(render, tmp_path):

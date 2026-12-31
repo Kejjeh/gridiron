@@ -36,7 +36,8 @@ from gridiron.league_config import (MY_SLEEPER_USERNAME, SEASON_YEAR,
                                     SETTINGS_VERIFIED)
 from gridiron.livesync import current_snapshot
 from gridiron.paths import LEDGER, OUTPUTS, ensure_dirs
-from gridiron.render_week import EXIT_SEASON_OVER, resolve_render_week
+from gridiron.render_week import (EXIT_SEASON_OVER, WEEK_MAX, WEEK_MIN,
+                                  requested_week, resolve_render_week)
 from gridiron.scoring import ScoringCoverage, scoring_coverage
 from gridiron.models import advanced as adv_model
 from gridiron.shadow import read_shadow
@@ -60,13 +61,6 @@ DASHBOARD_DIR = OUTPUTS / "dashboard"
 #: that box. Passing it through the environment makes it a value, and the
 #: validation below is what turns a value into a week.
 WEEK_ENV = "GRIDIRON_WEEK"
-
-#: Sleeper numbers the regular season 1-18 and runs playoff weeks past it.
-#: The ceiling is deliberately loose and the floor is not: week 0 and negative
-#: weeks are not weeks, and anything outside the range is refused rather than
-#: clamped, because a clamped week renders a confident page about the wrong
-#: games.
-WEEK_MIN, WEEK_MAX = 1, 22
 
 _ASCII_WEEK = re.compile(r"[0-9]{1,2}")
 
@@ -179,7 +173,7 @@ def ros_block(*, weeks, schedule, injuries, directory, season, week, players, cr
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--season", type=int, default=SEASON_YEAR)
-    ap.add_argument("--week", type=int, default=None,
+    ap.add_argument("--week", type=requested_week, default=None,
                     help="report week; defaults to Sleeper's current week")
     ap.add_argument("--owner", default=MY_SLEEPER_USERNAME)
     ap.add_argument("--cache-root", type=Path, default=None)
