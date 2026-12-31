@@ -16,8 +16,7 @@ Three predictors are scored side by side, on the SAME player-weeks:
 
 plus a calibration check on the baseline's SD: the share of actuals that
 landed within ±1 SD of the mean (a well-calibrated symmetric interval holds
-about 68%; under the right-skewed gamma marginal the literature recommends,
-somewhat more).
+about 68%, which is what `gridiron.projection.SPREAD` was fitted to give).
 
 What this is NOT. It is not the rule #5 gate clearing: the baseline is what
 candidate features are measured against, and this report says how the

@@ -47,7 +47,7 @@ def test_only_a_file_that_cleared_the_bar_is_used(tmp_path):
     assert good.label.startswith("CALIBRATED") and "1.20" in good.label and "150" in good.label
     assert good.short == "calibrated, SD x1.20"
     assert W.load_calibration(tmp_path / "absent.json") is W.RAW
-    assert "UNCALIBRATED" in W.RAW.label
+    assert "UNCALIBRATED" in W.RAW.label and "on independent projections; " in W.RAW.label
     not_cleared = W.load_calibration(_cal_file(tmp_path, bar_cleared=False))
     assert not not_cleared.validated and "did not beat" in not_cleared.label
     for bad in ({"k": 7.0}, {"k": "x"}, {"kind": "isotonic"}):

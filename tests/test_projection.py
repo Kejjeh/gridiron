@@ -26,7 +26,8 @@ import pytest
 
 from gridiron.ids import Crosswalk
 from gridiron.projection import (
-    BASELINE_LABEL, PROJECTABLE, TEAM_VOLUME_PLAUSIBILITY, build_evidence, project,
+    BASELINE_LABEL, PROJECTABLE, SD_FLOOR, SPREAD, TEAM_VOLUME_PLAUSIBILITY, build_evidence, project,
+    weekly_sd,
 )
 from gridiron.shrinkage import N0_IN_SEASON, TARGET_SHARE_PRIORS, TEAM_TARGETS_PER_GAME
 from gridiron.usage import player_weeks
@@ -177,10 +178,26 @@ def test_role_comes_from_usage_not_the_tag(weeks):
         assert ev.roles[top] == "WR1"
 
 
-def test_sd_is_positional_cv_times_mean_with_a_floor(weeks):
+def test_sd_is_the_fitted_line_for_the_position_with_a_floor(weeks):
     ev = build_evidence(weeks, through_week=1)
     p = project(ev.players[HENRY], position="RB", week=2, implied_total=24.0, evidence=ev)
-    assert p.sd == pytest.approx(max(p.mean * 0.55, 1.5), abs=1e-3)
+    assert p.sd == pytest.approx(2.34 + 0.39 * p.mean, abs=1e-3)
+    # the shipped fit (docs/research/SPREAD_BACKTEST.md); the kicker keeps the literature's ratio
+    assert SPREAD == {"QB": (5.90, 0.10), "RB": (2.34, 0.39), "WR": (2.25, 0.43),
+                      "TE": (1.73, 0.46), "K": (0.0, 0.55)}
+    assert weekly_sd("K", 8.0) == 4.4
+    assert weekly_sd("K", 1.0) == SD_FLOOR == 1.5
+
+
+def test_another_models_mean_brings_its_own_sd(weeks):
+    """Until 2026-12-30 the page kept the replaced mean's SD: a receiver moved
+    from 6 to 12 points still showed the 6-point player's ±."""
+    ev = build_evidence(weeks, through_week=1)
+    p = project(ev.players[HENRY], position="RB", week=2, implied_total=24.0, evidence=ev)
+    q = p.with_mean("RB", 12.0, inputs={"baseline_mean": p.mean}, label="other model")
+    assert (q.mean, q.sd, q.label) == (12.0, weekly_sd("RB", 12.0), "other model")
+    assert q.sd == pytest.approx(7.02) != p.sd
+    assert (q.components, q.reasons) == (p.components, p.reasons)
 
 
 def test_every_projectable_position_is_covered():

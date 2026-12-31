@@ -145,8 +145,8 @@ class Calibration:
     @property
     def label(self) -> str:
         if not self.validated:
-            return ("UNCALIBRATED — closed-form Φ(margin/SD) on independent, "
-                    f"literature-CV projections; {self.reason}")
+            return ("UNCALIBRATED — closed-form Φ(margin/SD) on independent "
+                    f"projections; {self.reason}")
         ev = self.evidence
         syn = ev.get("synthetic") or {}
         lg = ev.get("league_history") or {}
