@@ -12,6 +12,12 @@ the page reads holds these numbers. The rest of this page is the October run.
 | this league, 157 matchups | October's (its run) | - | 0.64556 | 1.036 |
 | this league, 157 matchups | today's | - | **0.64051** (0.64561 with a k from the other seasons) | 0.968 |
 
+Two parts of the league study use the shipped line instead, which is fitted on
+all of 2019-2025: the 45 of 2,629 skill starters who did not play, and the
+baseline-mean check. For a 10-point projection the two lines differ by 0.1 point
+or less. The factor k is fitted on 2019-2022 with ± lines that also use later
+seasons; the raw formula the page uses has no factor.
+
 The spread fits better (a z-SD of 1 is right) and the log loss is unchanged on
 the synthetic leagues. The favourite was given 61.9% and won 65.0% in this
 league. The input tables were rebuilt on 2026-12-30 without the routes data,
