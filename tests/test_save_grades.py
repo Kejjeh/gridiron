@@ -70,6 +70,9 @@ def test_a_missing_week_goes_where_it_belongs():
     (OLD + row(12, decisions="A. Player"), "a name"),
     (OLD + row(12, k_n="<b>"), "markup"),
     (OLD + row(12, decisions="1234567890123456789"), "an id, not a count"),
+    (OLD + row(12, decisions="1e999999999"), "not how a count is written"),
+    (OLD + row(12, decisions="1e99"), "not how a rate is written"),
+    (OLD + row(12, decisions="1e-999"), "not how a rate is written"),
     (OLD + row(12, archive="week12_roster.json"), "not an archive name"),
     (OLD + row(12, archive="week13_20261206T174600Z_0a1b2c3d.json"), "week and archive disagree"),
     (OLD + row(19), "no such week"),
@@ -79,6 +82,7 @@ def test_a_missing_week_goes_where_it_belongs():
     (OLD + row(12)[:-2], "cut off"),
     ((OLD + row(12)).replace(b"\r\n", b"\n"), "other line ends"),
     ((OLD + row(12)).replace(b"season,week", b"week,season", 1), "another header"),
+    ((OLD + row(12)).replace(b",graded,ungradeable,", b",ungradeable,graded,", 1), "two counts that changed places"),
     (OLD.split(b"\r\n")[0] + b"\r\n" + row(1, season="2028"), "two seasons ahead"),
     (OLD.split(b"\r\n")[0] + b"\r\n" + row(1, season="2025"), "a season that is over"),
     (OLD.split(b"\r\n")[0] + b"\r\n", "no rows"),
@@ -114,6 +118,25 @@ def test_a_new_season_starts_its_own_file(tmp_path, monkeypatch):
     assert sg.main([str(tmp_path)]) == 0
     assert (tmp_path / "season2027.csv").read_bytes() == ledger
     assert (tmp_path / "season2026.csv").read_bytes() == OLD
+
+
+def test_a_season_before_the_newest_is_never_the_one_that_grows(tmp_path, monkeypatch):
+    over = OLD.split(b"\r\n")[0] + b"\r\n" + row(18, season="2025")
+    (tmp_path / "season2025.csv").write_bytes(over)
+    (tmp_path / "season2026.csv").write_bytes(OLD)
+    hand(monkeypatch, over + row(17, season="2025"))
+    assert sg.main([str(tmp_path)]) == 1, "last season is closed"
+    regraded = row(11, "2026-12-09T07:00:00+00:00", decisions="1")
+    hand(monkeypatch, OLD.split(b"\r\n")[0] + b"\r\n" + regraded + row(12))
+    assert sg.main([str(tmp_path)]) == 0
+    assert (tmp_path / "season2026.csv").read_bytes() == OLD + row(12), "its own lines were kept"
+    assert (tmp_path / "season2025.csv").read_bytes() == over
+
+
+def test_a_tiny_rate_as_python_writes_it_is_a_number():
+    tiny = row(12, decisions=repr(0.00005))
+    assert b"5e-05" in tiny
+    assert sg.add_missing(OLD, OLD + tiny, "2026") == (OLD + tiny, [12])
 
 
 def test_what_the_grader_writes_is_what_the_saver_accepts(tmp_path):

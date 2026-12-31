@@ -33,8 +33,9 @@ from pathlib import Path
 
 ARCHIVE = re.compile(r"week(\d{2})_\d{8}T\d{6}Z_[0-9a-f]{8}\.json")
 TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00")
-# Counts and rates; an account or league id is longer than six digits.
-NUMBER = re.compile(r"(-?\d{1,6}(\.\d+)?(e-?\d+)?)?", re.ASCII)
+# Counts and rates, as Python writes them (a tiny rate is 5e-05); an account or
+# league id is longer than six digits.
+NUMBER = re.compile(r"(-?\d{1,6}(\.\d+)?(e-\d\d)?)?", re.ASCII)
 WEEK = re.compile(r"[1-9]|1[0-8]")
 TIMES = ("archive_built", "graded_at")
 EOL = b"\r\n"

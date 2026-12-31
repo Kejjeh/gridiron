@@ -112,7 +112,7 @@ def test_the_deploy_runs_only_after_a_successful_package_under_the_opt_in():
     assert "needs.render.outputs.site == 'success'" in cond
     assert "vars.GRIDIRON_PUBLIC_PUBLICATION == 'true'" in cond
     assert "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')" in cond
-    assert "outputs:\n      site: ${{ steps.site.outcome }}" in DASH
+    assert "\n      site: ${{ steps.site.outcome }}\n" in DASH
     render = _section(DASH, "\n  render:", "\n  publish:")
     site = _section(render, "      - name: Package the public site", "      - name: Upload the Pages artifact")
     assert "id: site" in site
