@@ -1,6 +1,6 @@
 # HANDOFF
 
-Current state and next step only, as of 2026-12-25. Replace a line when it
+Current state and next step only, as of 2026-12-28. Replace a line when it
 stops being true; do not append a log. What each PR did is in the git log, why
 is in `docs/DECISIONS.md`, and the old logs are in
 `docs/memory/handoff_history.md`.
@@ -10,7 +10,8 @@ is in `docs/DECISIONS.md`, and the old logs are in
 - **Cloud build** (`dashboard-artifact.yml`): GitHub's 15-minute schedule is
   best effort and mostly dropped. GameZone's Cloudflare Worker starts the
   builds that matter: every quarter hour from 90 minutes before a kickoff to
-  4.5 hours after, plus Wednesday, Friday and Sunday mornings.
+  4.5 hours after, plus Wednesday, Friday and Sunday mornings. A finished
+  week's grade is committed to `data/ledger/grades/` by the build itself.
 - **Projections:** `advanced_v1` and Sleeper stacked (`stack_v1`), then half of
   that and half player props where the props cover him (`props_blend_v1`, from
   the week-16 board). No other serving change after week 14: ground rule 8 of

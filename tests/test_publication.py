@@ -95,7 +95,9 @@ def test_the_deploy_is_a_separate_job_holding_the_only_pages_permissions():
         return sum(1 for l in text.splitlines() if l.strip() == perm)
     for perm in ("pages: write", "id-token: write"):
         assert granted(DASH, perm) == 1 and granted(publish, perm) == 1, perm
-    assert "contents: write" not in DASH
+    saver = _section(DASH, "\n  save_grades:")          # the last job; see test_save_grades.py
+    assert granted(saver, "contents: write") == 1
+    assert sum("contents: write" in l for l in DASH.splitlines() if not l.lstrip().startswith("#")) == 1
     assert "needs: render" in publish
     assert "environment:\n      name: github-pages" in publish
     assert "timeout-minutes:" in publish
@@ -110,7 +112,7 @@ def test_the_deploy_runs_only_after_a_successful_package_under_the_opt_in():
     assert "needs.render.outputs.site == 'success'" in cond
     assert "vars.GRIDIRON_PUBLIC_PUBLICATION == 'true'" in cond
     assert "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')" in cond
-    assert "outputs:\n      site: ${{ steps.site.outcome }}" in DASH
+    assert "\n      site: ${{ steps.site.outcome }}\n" in DASH
     render = _section(DASH, "\n  render:", "\n  publish:")
     site = _section(render, "      - name: Package the public site", "      - name: Upload the Pages artifact")
     assert "id: site" in site

@@ -141,6 +141,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
+      grades: ${{ steps.grades.outputs.ledger }}
       site: ${{ steps.site.outcome }}
       season_over: ${{ steps.render.outputs.season_over }}
     env:
@@ -254,6 +255,16 @@ jobs:
           --archives data/ledger/decisions
           --pins "$CARRY_DIR/pins"
           --carry-grades "$CARRY_DIR/grades"
+
+      # The newest season's ledger as one line of text, for the last job below.
+      # It holds no name and no id, and is in the public artifact anyway.
+      - name: Hand the season's grades to the job that saves them
+        id: grades
+        if: always()
+        continue-on-error: true
+        run: |
+          ledger=$(ls "$CARRY_DIR"/grades/season*.csv 2>/dev/null | tail -n 1)
+          if [ -n "$ledger" ]; then echo "ledger=$(base64 -w0 "$ledger")" >> "$GITHUB_OUTPUT"; fi
 
       - name: Render the dashboard
         id: render
@@ -542,3 +553,43 @@ jobs:
             exit 0
           fi
           python scripts/weekly/alerts.py post --alerts "$f"
+
+  # The grade ledger's durable copy: the finished weeks the repository's
+  # data/ledger/grades/ lacks, committed to main. Its own job so that
+  # `contents: write` exists nowhere near the code that fetches and renders;
+  # it installs nothing, runs only for main, and commits only that ledger.
+  # Its one input is the season ledger, as text from the job above, also when
+  # the render failed or the season is over; it opens no cache and no
+  # artifact, and the script checks every value. Nothing waits for this job: a
+  # refused ledger or a push that lost a race is a warning, and the next build
+  # tries again. A push made with this token starts no workflow.
+  save_grades:
+    needs: render
+    if: >-
+      !cancelled() && needs.render.result != 'skipped' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the newest main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+
+      - name: Add the weeks the repository lacks
+        env:
+          SEASON_GRADES: ${{ needs.render.outputs.grades }}
+        run: python3 scripts/cloud/save_grades.py data/ledger/grades
+
+      - name: Commit them, if there were any
+        run: |
+          git add -- 'data/ledger/grades/season*.csv'
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -q -m 'Save finished weeks to the season grade ledger'
+          git push origin HEAD:main || { echo '::warning::Season grades not pushed; the next build tries again'; exit 1; }
