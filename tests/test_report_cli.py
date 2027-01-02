@@ -182,7 +182,7 @@ def test_a_snapshot_from_another_season_is_refused(tmp_path, capsys):
 def test_the_offseason_has_no_week_to_report(tmp_path, capsys):
     """Between seasons Sleeper reports week 0. That is not week 1."""
     build_cache(tmp_path, state={"week": 0, "season_type": "off"})
-    assert run(tmp_path) == 2
+    assert run(tmp_path) == 4
     err = capsys.readouterr().err
     assert "No in-season week to report" in err and "'off'" in err
 

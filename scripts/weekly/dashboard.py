@@ -36,6 +36,8 @@ from gridiron.league_config import (MY_SLEEPER_USERNAME, SEASON_YEAR,
                                     SETTINGS_VERIFIED)
 from gridiron.livesync import current_snapshot
 from gridiron.paths import LEDGER, OUTPUTS, ensure_dirs
+from gridiron.render_week import (EXIT_SEASON_OVER, WEEK_MAX, WEEK_MIN,
+                                  requested_week, resolve_render_week)
 from gridiron.scoring import ScoringCoverage, scoring_coverage
 from gridiron.models import advanced as adv_model
 from gridiron.shadow import read_shadow
@@ -59,13 +61,6 @@ DASHBOARD_DIR = OUTPUTS / "dashboard"
 #: that box. Passing it through the environment makes it a value, and the
 #: validation below is what turns a value into a week.
 WEEK_ENV = "GRIDIRON_WEEK"
-
-#: Sleeper numbers the regular season 1-18 and runs playoff weeks past it.
-#: The ceiling is deliberately loose and the floor is not: week 0 and negative
-#: weeks are not weeks, and anything outside the range is refused rather than
-#: clamped, because a clamped week renders a confident page about the wrong
-#: games.
-WEEK_MIN, WEEK_MAX = 1, 22
 
 _ASCII_WEEK = re.compile(r"[0-9]{1,2}")
 
@@ -178,7 +173,7 @@ def ros_block(*, weeks, schedule, injuries, directory, season, week, players, cr
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--season", type=int, default=SEASON_YEAR)
-    ap.add_argument("--week", type=int, default=None,
+    ap.add_argument("--week", type=requested_week, default=None,
                     help="report week; defaults to Sleeper's current week")
     ap.add_argument("--owner", default=MY_SLEEPER_USERNAME)
     ap.add_argument("--cache-root", type=Path, default=None)
@@ -237,7 +232,14 @@ def main(argv: list[str] | None = None) -> int:
               f"the requested dashboard is {args.season}.", file=sys.stderr)
         return 2
     dispatched = week_from_env(os.environ.get(WEEK_ENV))
-    report_week = int(args.week or dispatched or state.get("week") or 0)
+    owner_id = find_owner_id(snapshot, args.owner)
+    if owner_id is None:
+        print(f"Owner {args.owner!r} not found in the cached league users.",
+              file=sys.stderr)
+        return 2
+    report_week = resolve_render_week(state, args.week, dispatched_week=dispatched)
+    if report_week is None:
+        return EXIT_SEASON_OVER
     if report_week < 1:
         print(f"No in-season week to render: Sleeper state is season {state_season}, "
               f"week {state.get('week')!r}. Pass --week for a past week.", file=sys.stderr)
@@ -283,12 +285,6 @@ def main(argv: list[str] | None = None) -> int:
     advanced = adv_model.build_context(
         weeks=weeks, inputs=adv_inputs,
         injuries=injuries, schedule=schedule, week=report_week, teams=teams, now=now)
-
-    owner_id = find_owner_id(snapshot, args.owner)
-    if owner_id is None:
-        print(f"Owner {args.owner!r} not found in the cached league users.",
-              file=sys.stderr)
-        return 2
 
     # The prop market's derived consensus for this week (the props-collect
     # workflow's cache, restored read-only), for the record-only market_v1

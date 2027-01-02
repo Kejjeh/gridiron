@@ -45,6 +45,35 @@ def test_latest_run_and_artifact_come_from_the_api_and_say_when_missing(monkeypa
         fr.artifact_id("o/r", 5)
 
 
+def test_after_the_season_the_last_build_that_kept_a_record_is_used(monkeypatch, capsys):
+    """A season-over build is green and uploads nothing: never a dead end."""
+    fr = _load()
+    good = {"conclusion": "success", "head_branch": "main", "created_at": "2027-01-05T09:00:00Z",
+            "path": f".github/workflows/{fr.WORKFLOW}"}
+    runs = {1: {**good, "id": 1, "run_number": 31},
+            2: {**good, "id": 2, "run_number": 32, "conclusion": "failure"},
+            3: {**good, "id": 3, "run_number": 33, "head_branch": "a-branch"},
+            4: {**good, "id": 4, "run_number": 34, "path": ".github/workflows/other.yml"}}
+    kept = [{"id": 70 + i, "name": fr.ARTIFACT, "expired": False,
+             "created_at": f"2027-01-05T0{i}:00:00Z", "workflow_run": {"id": i}} for i in runs]
+
+    def fake_get(url, *, accept="application/vnd.github+json"):
+        if "/runs?branch=main&status=success" in url:
+            return json.dumps({"workflow_runs": [{"id": 9, "run_number": 42}]}).encode()
+        if url.endswith("/runs/9/artifacts"):
+            return json.dumps({"artifacts": [{"name": "other", "id": 1}]}).encode()
+        if f"/actions/artifacts?name={fr.ARTIFACT}&" in url:
+            return json.dumps({"artifacts": kept}).encode()
+        return json.dumps(runs[int(url.rsplit("/", 1)[1])]).encode()
+    monkeypatch.setattr(fr, "_get", fake_get)
+    assert fr.latest_run("o/r")["run_number"] == 31
+    assert "run 9, kept no record" in capsys.readouterr().err
+    for a in kept:
+        a["expired"] = True
+    with pytest.raises(SystemExit, match="kept 14 days"):
+        fr.latest_run("o/r")
+
+
 def test_main_reports_the_record_path_and_fails_when_the_artifact_has_none(monkeypatch, tmp_path, capsys):
     fr = _load()
     run = {"id": 9, "run_number": 42, "conclusion": "failure", "event": "schedule",

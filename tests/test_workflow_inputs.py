@@ -101,8 +101,49 @@ def test_the_dispatched_week_reaches_python_through_the_environment():
     # and the render command itself is a constant string (the feed log's path
     # is the workflow's own CARRY_DIR, never an input; #29 item 2)
     render = next(b for _n, b in _run_blocks(text) if "weekly/dashboard.py" in b)
-    assert render.strip() == ("python scripts/weekly/dashboard.py --write "
-                              '--feed-log "$CARRY_DIR/starter_feed/season2026.csv"')
+    commands = [line.strip() for line in render.splitlines() if "weekly/dashboard.py" in line]
+    assert commands == ["python scripts/weekly/dashboard.py --write "
+                        '--feed-log "$CARRY_DIR/starter_feed/season2026.csv" || rc=$?']
+
+
+def test_only_season_over_is_a_successful_early_stop():
+    text = (ROOT / ".github/workflows/dashboard-artifact.yml").read_text("utf-8")
+    render, rest = text.split("\n  publish:", 1)
+    publish, notify = rest.split("\n  notify:", 1)
+
+    def step(command):
+        found = [s for s in _steps(render) if command in s]
+        assert len(found) == 1, command
+        return found[0]
+
+    build = _step(render, "render")
+    assert "continue-on-error:" not in build
+    lines = [line.strip() for line in _script(build).splitlines() if line.strip()]
+    assert lines[0] == "rc=0" and lines[1].endswith(" || rc=$?")
+    assert lines[2:] == [
+        'if [ "$rc" -eq 4 ]; then',
+        "echo 'season_over=true' >> \"$GITHUB_OUTPUT\"",
+        "else", 'exit "$rc"', "fi",
+    ]
+    gate = "steps.render.outputs.season_over != 'true'"
+    assert f"if: steps.render.outcome == 'success' && {gate}\n" in step("alerts.py build")
+    assert "season_over: ${{ steps.render.outputs.season_over }}" in render
+    assert ("needs.render.outputs.season_over != 'true' &&\n"
+            "      (github.event_name == 'schedule' ||") in notify.split("runs-on:")[0]
+    for command in ("weekly/gameday.py --write", "cp \"$CARRY_DIR\"/starter_feed/", "actions/upload-artifact@"):
+        assert f"if: always() && {gate}\n" in step(command)
+    summary = step("GITHUB_STEP_SUMMARY")
+    assert "SEASON_OVER: ${{ steps.render.outputs.season_over }}" in summary
+    assert summary.index('RENDER_OUTCOME="season over"') < summary.index('if [ "${RENDER_OUTCOME}" = "success" ]')
+    assert f"if: vars.GRIDIRON_PUBLIC_PUBLICATION == 'true' && {gate}\n" in step("pages_site.py build")
+    assert "if: steps.site.outcome == 'success'\n" in step("actions/upload-pages-artifact@")
+    assert "site: ${{ steps.site.outcome }}" in render
+    assert "needs.render.outputs.site == 'success' &&" in publish.split("runs-on:")[0]
+
+    assert "if:" not in step("grade_week.py --finished")
+    assert render.index("grade_week.py --finished") < render.index("weekly/dashboard.py --write")
+    for command in ("carryover.py publish", "actions/cache/save@"):
+        assert "\n        if: always()\n" in step(command)
 
 
 def test_the_run_summary_never_claims_a_page_that_was_not_built():

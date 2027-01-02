@@ -32,6 +32,7 @@ from gridiron.league_config import (MY_SLEEPER_USERNAME, SEASON_YEAR,
                                     SETTINGS_VERIFIED)
 from gridiron.livesync import GAME_STATUS_NAME, current_snapshot
 from gridiron.paths import OUTPUTS, ensure_dirs
+from gridiron.render_week import EXIT_SEASON_OVER, requested_week, resolve_render_week
 from gridiron.shadow import read_shadow
 from gridiron.sleeper import find_owner_id, resolve_league_id
 
@@ -61,7 +62,7 @@ def _read_previous(out_dir: Path, week: int) -> dict | None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--season", type=int, default=SEASON_YEAR)
-    ap.add_argument("--week", type=int, default=None,
+    ap.add_argument("--week", type=requested_week, default=None,
                     help="week to render; defaults to the week the snapshot says")
     ap.add_argument("--owner", default=MY_SLEEPER_USERNAME)
     ap.add_argument("--cache-root", type=Path, default=None)
@@ -109,7 +110,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"REFUSING: the cached Sleeper snapshot is season {state_season}, "
               f"the requested page is {args.season}.", file=sys.stderr)
         return 2
-    week = int(args.week or snapshot.get("week") or state.get("week") or 0)
+    owner_id = find_owner_id(snapshot, args.owner)
+    if owner_id is None:
+        print(f"Owner {args.owner!r} not found in the cached league users.", file=sys.stderr)
+        return 2
+    week = resolve_render_week(state, args.week, matchup_week=snapshot.get("week"))
+    if week is None:
+        return EXIT_SEASON_OVER
     if week < 1:
         print(f"No in-season week to render: Sleeper state is season {state_season}, "
               f"week {state.get('week')!r}. Pass --week for a past week.", file=sys.stderr)
@@ -126,10 +133,6 @@ def main(argv: list[str] | None = None) -> int:
                               freshness=by_name.get(GAME_STATUS_NAME), now=now)
     players_source = by_name.get("sleeper_players")
 
-    owner_id = find_owner_id(snapshot, args.owner)
-    if owner_id is None:
-        print(f"Owner {args.owner!r} not found in the cached league users.", file=sys.stderr)
-        return 2
     league_id = str(snapshot.get("league_id") or (snapshot.get("league") or {}).get("league_id")
                     or resolve_league_id())
 
