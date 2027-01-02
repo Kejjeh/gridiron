@@ -27,7 +27,8 @@ committed fixture):
     `kicker_points` reproduces it for all 12 rostered kickers.
 
 Team defense (DEFENSE_SCORING): `defense_points` scores a team-week from
-nflverse TEAM weekly stats plus the opponent's score (2026-09-30; reconciled
+nflverse TEAM weekly stats plus the points it allowed (`points_allowed`:
+the opponent's score less what the opponent's own defense scored; reconciled
 against Sleeper's own DEF points by scripts/research/defense_scoring_reconcile.py).
 The player-level weekly report still carries a DST row with every points and
 usage cell BLANK: only the team, opponent, market
@@ -147,12 +148,10 @@ def kicker_points(
     return total
 
 
-#: Reconciled on all 518 team-weeks of 2025 against Sleeper's own DEF points:
-#: exact on 67.8%, within one point on 95.4%, MAE 0.40, bias +0.19. The rest
-#: is Sleeper scoring special-teams forced fumbles and recoveries as separate
-#: one-point stats that nflverse folds into the defense's two-point ones.
-#: Points allowed is the opponent's final score (Sleeper's own definition
-#: excludes some return scores; excluding them matched worse overall).
+#: Reconciled against Sleeper's own DEF points, weeks 1-16 of 2026: exact on
+#: 427 of 480 team-weeks. Most of the rest is Sleeper scoring special-teams
+#: forced fumbles and recoveries as separate one-point stats that nflverse
+#: folds into the defense's own (docs/research/DEFENSE_SCORING.md).
 #: Sleeper team-defense stat -> nflverse TEAM weekly columns
 #: (`nflreadpy.load_team_stats(summary_level="week")`) that feed it. The
 #: reconciliation against Sleeper's own weekly DEF points is
@@ -190,10 +189,29 @@ def points_allowed_tier(points_allowed: float) -> str:
     return "pts_allow_35p"
 
 
+def _defensive_touchdowns(stats: Mapping[str, float]) -> float:
+    """Touchdowns a team's DEFENSE scored. `fumble_recovery_tds` also holds the
+    offense falling on its own fumble in the end zone, so it counts only as far
+    as the team recovered an opponent's fumble."""
+    return _num(stats.get("def_tds")) + min(_num(stats.get("fumble_recovery_tds")),
+                                            _num(stats.get("fumble_recovery_opp")))
+
+
+def points_allowed(opponent_score: float, opponent_stats: Mapping[str, float] | None) -> float:
+    """Sleeper's points allowed: the opponent's score less what its defense
+    scored, 6 a touchdown (never the kick after it) and 2 a safety. A kick or
+    punt return touchdown still counts against this defense. NaN when the
+    opponent's stats are missing: the final score alone can be another tier."""
+    if opponent_stats is None or opponent_score is None:
+        return float("nan")
+    return float(opponent_score) - 6.0 * _defensive_touchdowns(opponent_stats) \
+        - 2.0 * _num(opponent_stats.get("def_safeties"))
+
+
 def defense_points(stats: Mapping[str, float], points_allowed: float | None,
                    weights: Mapping[str, float] | None = None) -> float:
     """Score one TEAM DEFENSE week from nflverse team-weekly columns plus the
-    points the opponent scored. `weights` is keyed by Sleeper stat name
+    points it allowed (`points_allowed`). `weights` is keyed by Sleeper stat name
     (league_config.DEFENSE_SCORING); this function owns the column mapping.
     `points_allowed=None` scores the counting stats only (never guesses a
     tier)."""
@@ -202,7 +220,8 @@ def defense_points(stats: Mapping[str, float], points_allowed: float | None,
     total = 0.0
     for key, cols in _DEFENSE_COMPONENTS.items():
         if w.get(key):
-            total += w[key] * sum(_num(stats[c]) for c in cols if c in stats)
+            total += w[key] * (_defensive_touchdowns(stats) if key == "def_td" else
+                               sum(_num(stats[c]) for c in cols if c in stats))
     if points_allowed is not None and points_allowed == points_allowed:
         total += w.get(points_allowed_tier(points_allowed), 0.0)
     return total

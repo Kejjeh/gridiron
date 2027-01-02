@@ -18,7 +18,8 @@ import pytest
 from gridiron import shadow as SH
 from gridiron.models import advanced as A
 from gridiron.models import validated_signals as V
-from gridiron.scoring import DEFENSE_UNSCORED, defense_points, points_allowed_tier
+from gridiron.scoring import (DEFENSE_UNSCORED, defense_points, points_allowed,
+                              points_allowed_tier)
 from gridiron.waivers import available_ids
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,6 +65,41 @@ def test_defense_points_map_nflverse_columns_onto_league_weights():
     assert defense_points({}, 40) == -4.0
     assert defense_points({"def_sacks": 2}, 0, weights={"sack": 0.5}) == 1.0
     assert "st_ff" in DEFENSE_UNSCORED
+
+
+def test_points_allowed_leaves_out_what_the_opponents_defense_scored():
+    ret = {"def_tds": 1, "fumble_recovery_tds": 1, "fumble_recovery_opp": 1, "def_safeties": 1,
+           "special_teams_tds": 2}
+    assert points_allowed(38, ret) == 38 - 12 - 2           # a kick return still counts against us
+    # an offense that falls on its own fumble in the end zone is not a defensive score
+    own = {"fumble_recovery_tds": 1, "fumble_recovery_opp": 0}
+    assert points_allowed(31, own) == 31 and defense_points(own, None) == 0.0
+    # an unknown score or opponent is unknown, never the plain final score
+    assert np.isnan(points_allowed(None, ret)) and np.isnan(points_allowed(20, None))
+    assert np.isnan(points_allowed(float("nan"), ret))
+
+
+def test_defense_points_match_sleepers_own_on_every_2026_game():
+    """Weeks 1-16 of 2026: nflverse team stats beside Sleeper's points allowed
+    and league points. With the final score as points allowed these
+    read 445 and 417 (docs/research/DEFENSE_SCORING.md)."""
+    t = pd.read_csv(ROOT / "tests/fixtures/defense_2026_weeks_1_16.csv")
+    score = {(r.week, r.opponent_team): r.opponent_score for r in t.itertuples()}
+    sched = pd.DataFrame([{"week": r.week, "game_type": "REG", "home_team": r.team,
+                           "away_team": r.opponent_team, "away_score": r.opponent_score,
+                           "home_score": score[(r.week, r.team)]}
+                          for r in t.itertuples() if r.team < r.opponent_team])
+    # columns only the features read, not the points
+    extra = dict.fromkeys(("passing_interceptions", "sacks_suffered", "fg_att", "pat_att"), 0)
+    dh = A.defense_history(t.assign(season_type="REG", **extra), sched)
+    m = dh.merge(t, on=["week", "team"], validate="1:1")
+    assert len(m) == 480
+    off = m.loc[m["points_allowed"] != m["sleeper_pts_allow"]]
+    # Dallas's offense recovered its own fumble for the touchdown, and its
+    # defense recovered one too: the team line can't tell the two apart
+    assert [(r.week, r.team) for r in off.itertuples()] == [(8, "ARI")]
+    gap = (m["dst_points"] - m["sleeper_points"]).abs()
+    assert (gap < 1e-6).sum() == 427 and (gap <= 1).sum() == 475
 
 
 def test_sleeper_kicker_and_defense_lines_are_scored_with_league_rules():
@@ -153,6 +189,18 @@ def test_defense_history_scores_every_team_week():
     bbb1 = dh.loc[(dh["team"] == "BBB") & (dh["week"] == 1)].iloc[0]
     assert bbb1["dst_points"] == 1 + 2 + 0.0                  # allowed 24 -> 21-27 tier
     assert A.defense_history(None, sched).empty
+
+
+def test_a_missing_opponent_row_leaves_the_defenses_points_unknown():
+    sched = _schedule()
+    stats = _team_stats(sched)
+    full = A.defense_history(stats, sched).set_index(["team", "week"])
+    gap = stats.loc[~((stats["team"] == "BBB") & (stats["week"] == 1))]
+    dh = A.defense_history(gap, sched).set_index(["team", "week"])
+    assert dh.loc[("AAA", 1), ["points_allowed", "dst_points"]].isna().all()
+    others = dh.drop(index=("AAA", 1))                          # every other game is untouched
+    assert others["dst_points"].notna().all()
+    assert others["dst_points"].equals(full.loc[others.index, "dst_points"])
 
 
 def test_defense_and_kicker_features_use_only_earlier_weeks():

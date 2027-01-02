@@ -1006,7 +1006,7 @@ def defense_history(team_stats: pd.DataFrame | None,
                     schedule: pd.DataFrame | None) -> pd.DataFrame:
     """One row per team-week: the defense's league points (`defense_points`)
     and the counting stats the features read."""
-    from gridiron.scoring import defense_points
+    from gridiron.scoring import defense_points, points_allowed
     cols = ["team", "week", "opponent_team", "dst_points", "sacks", "takeaways",
             "points_allowed", "giveaways", "sacks_suffered", "fga", "xpa"]
     if team_stats is None or len(team_stats) == 0:
@@ -1022,6 +1022,7 @@ def defense_history(team_stats: pd.DataFrame | None,
             if r.home_score == r.home_score and r.home_score is not None:
                 allowed[(int(r.week), str(r.home_team))] = float(r.away_score)
                 allowed[(int(r.week), str(r.away_team))] = float(r.home_score)
+    lines = {(int(r["week"]), str(r["team"])): r for r in t.to_dict("records")} if scorable else {}
     # A column the source did not carry is UNKNOWN for every team (rule #11);
     # the ridge fills it like any missing input instead of reading zero sacks.
     unknown = pd.Series(np.nan, index=t.index)
@@ -1029,8 +1030,8 @@ def defense_history(team_stats: pd.DataFrame | None,
     out = pd.DataFrame({
         "team": t["team"].astype(str), "week": t["week"].astype(int),
         "opponent_team": t["opponent_team"].astype(str),
-        "points_allowed": [allowed.get((int(w), str(tm)), np.nan)
-                           for w, tm in zip(t["week"], t["team"])],
+        "points_allowed": [points_allowed(allowed.get((int(w), str(tm))), lines.get((int(w), str(o))))
+                           for w, tm, o in zip(t["week"], t["team"], t["opponent_team"])],
         "sacks": num("def_sacks"),
         "takeaways": num("def_interceptions") + num("fumble_recovery_opp"),
         "giveaways": num("passing_interceptions") + num("sack_fumbles_lost")
@@ -1038,10 +1039,14 @@ def defense_history(team_stats: pd.DataFrame | None,
         "sacks_suffered": num("sacks_suffered"), "fga": num("fg_att"), "xpa": num("pat_att")})
     # The defense's points are scored only when every column the scoring
     # rules read is present; a frame missing one gets NaN, never a number
-    # computed from zero sacks and takeaways.
+    # computed from zero sacks and takeaways. A game with a final score but no
+    # opponent row is NaN too: its points-allowed tier is unknown.
+    scores = pd.Series([allowed.get((int(w), str(tm)), np.nan)
+                        for w, tm in zip(t["week"], t["team"])], index=t.index, dtype=float)
     out["dst_points"] = ([defense_points(r, pa) for r, pa in
                           zip(t.to_dict("records"), out["points_allowed"])]
                          if scorable else np.nan)
+    out.loc[scores.notna() & out["points_allowed"].isna(), "dst_points"] = np.nan
     return out[cols]
 
 
